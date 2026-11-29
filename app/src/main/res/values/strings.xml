@@ -100,6 +100,7 @@
     <string name="type_number">Type number</string>
     <string name="type_password">Type password</string>
     <string name="hook_shift_num">Ignore Shift locked for 0-9</string>
+    <string name="return_key_as_enter">Send a raw Enter on the return key</string>
     <string name="hook_shift_symbol">Ignore Shift locked for Symbol keys</string>
     <string name="hook_shift_arrow">Keep Shift locked for Arrow keys</string>
     <string name="exception_logcat_created">Logcat process is already created</string>

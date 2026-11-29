@@ -100,6 +100,7 @@
     <string name="type_number">輸入數字</string>
     <string name="type_password">輸入密碼</string>
     <string name="hook_shift_num">點擊0-9時，忽略Shift的鎖定狀態</string>
+    <string name="return_key_as_enter">回車鍵直接發送Enter（遠端桌面/串流應用收不到發送動作時開啟）</string>
     <string name="hook_shift_symbol">點擊符號鍵時，忽略Shift的鎖定狀態</string>
     <string name="hook_shift_arrow">點選方向鍵時，保持Shift的鎖定狀態</string>
     <string name="export">匯出</string>

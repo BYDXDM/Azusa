@@ -7,6 +7,7 @@ package com.osfans.trime.ime.broadcast
 
 import android.text.InputType
 import android.view.inputmethod.EditorInfo
+import com.osfans.trime.data.prefs.AppPrefs
 import com.osfans.trime.data.theme.Theme
 import org.kodein.di.DI
 import org.kodein.di.DIAware
@@ -36,6 +37,11 @@ class EnterKeyDisplayDelegate(override val di: DI) : DIAware {
     private var actionLabel: String = DEFAULT_LABEL
 
     private fun labelFromEditorInfo(info: EditorInfo): String {
+        // 开了「回车键直接发真实 Enter」时键面必须跟着显示换行：
+        // 显示与行为的判定条件必须同步，否则键面写「发送」、按下去只插换行。
+        if (AppPrefs.defaultInstance().keyboard.returnKeyAsEnter.getValue()) {
+            return theme.generalStyle.enterLabel.default
+        }
         val actionLabel = info.actionLabel
         // 自定义动作优先：App 用 NO_ENTER_ACTION + actionId/actionLabel 自定义「发送」按钮时，
         // 唯一可靠的文字就是它自己给的 actionLabel。走下面的 NO_ENTER_ACTION 分支只会落回

@@ -427,6 +427,14 @@ open class TrimeInputMethodService : LifecycleInputMethodService() {
     }
 
     private fun handleReturnKey() {
+        // 用户显式开启「回车键直接发真实 Enter」时优先。远程桌面/串流类应用
+        // （如 uu远程）不实现 onEditorAction，派发 IME 动作只会静默失败：
+        // 键面有反应、远端收不到，表现为「按了发送什么都没发生」。
+        if (prefs.keyboard.returnKeyAsEnter.getValue()) {
+            Timber.d("returnKey: forced raw ENTER by preference")
+            sendDownUpKeyEvents(KeyEvent.KEYCODE_ENTER)
+            return
+        }
         // 同一处 null 风险的第二个入口：`run` 作用在可空平台上，null 时同样会 NPE。
         // 拿不到 EditorInfo 就退化成普通回车，别让整个输入法崩掉。
         val info =
