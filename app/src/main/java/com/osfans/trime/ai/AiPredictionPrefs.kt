@@ -34,12 +34,11 @@ class AiPredictionPrefs(
         @Volatile
         private var instance: AiPredictionPrefs? = null
 
-        fun defaultInstance(): AiPredictionPrefs =
-            instance ?: synchronized(this) {
-                instance ?: AiPredictionPrefs(
-                    PreferenceManager.getDefaultSharedPreferences(appContext),
-                ).also { instance = it }
-            }
+        fun defaultInstance(): AiPredictionPrefs = instance ?: synchronized(this) {
+            instance ?: AiPredictionPrefs(
+                PreferenceManager.getDefaultSharedPreferences(appContext),
+            ).also { instance = it }
+        }
     }
 
     val enabled: PreferenceDelegate<Boolean> = switch(

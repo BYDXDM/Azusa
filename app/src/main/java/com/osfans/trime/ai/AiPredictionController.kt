@@ -34,8 +34,7 @@ object AiPredictionController {
 
     private val recentRequests =
         object : LinkedHashMap<String, Long>(DEDUP_CACHE_SIZE, 0.75f, true) {
-            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Long>?): Boolean =
-                size > DEDUP_CACHE_SIZE
+            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Long>?): Boolean = size > DEDUP_CACHE_SIZE
         }
 
     @Volatile

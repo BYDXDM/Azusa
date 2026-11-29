@@ -37,13 +37,12 @@ object AiUsageStats {
         val completionTokens: Int = 0,
         val totalTokens: Int = 0,
     ) {
-        operator fun plus(other: Day): Day =
-            Day(
-                requests + other.requests,
-                promptTokens + other.promptTokens,
-                completionTokens + other.completionTokens,
-                totalTokens + other.totalTokens,
-            )
+        operator fun plus(other: Day): Day = Day(
+            requests + other.requests,
+            promptTokens + other.promptTokens,
+            completionTokens + other.completionTokens,
+            totalTokens + other.totalTokens,
+        )
     }
 
     /** 网关回报的配额信息，与具体某次请求无关，取最后一次。 */
@@ -91,11 +90,10 @@ object AiUsageStats {
     }
 
     /** 全部留存日期的累计。 */
-    fun total(): Day =
-        prefs().all.entries
-            .filter { it.key.startsWith(KEY_PREFIX) }
-            .map { deserialize(it.value as? String) }
-            .fold(Day()) { acc, day -> acc + day }
+    fun total(): Day = prefs().all.entries
+        .filter { it.key.startsWith(KEY_PREFIX) }
+        .map { deserialize(it.value as? String) }
+        .fold(Day()) { acc, day -> acc + day }
 
     fun lastQuota(): Quota? {
         val p = prefs()
@@ -109,8 +107,7 @@ object AiUsageStats {
 
     private fun readDay(day: String): Day = deserialize(prefs().getString(keyOf(day), null))
 
-    private fun serialize(day: Day): String =
-        "${day.requests},${day.promptTokens},${day.completionTokens},${day.totalTokens}"
+    private fun serialize(day: Day): String = "${day.requests},${day.promptTokens},${day.completionTokens},${day.totalTokens}"
 
     private fun deserialize(raw: String?): Day {
         if (raw.isNullOrBlank()) return Day()

@@ -61,29 +61,28 @@ object AiPredictionClient {
     private fun buildBody(
         model: String,
         userText: String,
-    ): String =
-        JSONObject().apply {
-            put("model", model)
-            put("temperature", 0.7)
-            put("max_tokens", MAX_TOKENS)
-            put(
-                "messages",
-                JSONArray().apply {
-                    put(
-                        JSONObject().apply {
-                            put("role", "system")
-                            put("content", SYSTEM_PROMPT)
-                        },
-                    )
-                    put(
-                        JSONObject().apply {
-                            put("role", "user")
-                            put("content", userText)
-                        },
-                    )
-                },
-            )
-        }.toString()
+    ): String = JSONObject().apply {
+        put("model", model)
+        put("temperature", 0.7)
+        put("max_tokens", MAX_TOKENS)
+        put(
+            "messages",
+            JSONArray().apply {
+                put(
+                    JSONObject().apply {
+                        put("role", "system")
+                        put("content", SYSTEM_PROMPT)
+                    },
+                )
+                put(
+                    JSONObject().apply {
+                        put("role", "user")
+                        put("content", userText)
+                    },
+                )
+            },
+        )
+    }.toString()
 
     private fun post(
         endpoint: String,
