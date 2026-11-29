@@ -32,17 +32,30 @@ patch:
   #     分成 全拼 > 打一半 > 只打首字母 三档重排（见 predict_db.cc）。
   # 词库 predict.db 随包发布（DataManager.mirrorPredictDb 落到用户目录）。
   "engine/processors/@before 0": predictor
+  "engine/processors/@before 1": ai_predictor
   "engine/translators/@before 0": predict_translator
+  "engine/translators/@before 1": ai_predict_translator
   "switches/+":
     - name: prediction
       reset: 1
       states: [ 关闭联想, 开启联想 ]
+    - name: ai_prediction
+      reset: 0
+      states: [ 关闭 AI 联想, 开启 AI 联想 ]
   predictor:
     db: predict.db
     # 与 menu/page_size 对齐，避免联想候选把翻页挤掉
     max_candidates: 8
     # 连续联想次数上限，防止一路猜下去停不下来
     max_iterations: 3
+  # ---------- AI 联想（云端模型）----------
+  # 与本地 predict.db 联想并存：上屏后由 Kotlin 侧请求云端模型，
+  # 结果写入进程内缓存，ai_predictor 在 context 更新时出候选。
+  # 默认关闭——开启后输入内容会发送到用户配置的 AI 服务。
+  ai_predictor:
+    max_candidates: 3
+    # 只猜一次，避免连环联想停不下来
+    max_iterations: 1
 
   # ---------- 模糊音 + 简拼（整体接管 speller/algebra）----------
   # 规则取自共享目录 pinyin.yaml 模板；⚠ 模糊音必须写在简拼之前，
@@ -51,12 +64,88 @@ patch:
   # 静默放弃编译本方案。
   "speller/algebra":
     __patch:
+      # ---- 模糊音（多组同时开，任意一组命中即可）----
       - pinyin:/zh_z_bufen        # zh, ch, sh <=> z, c, s
       - pinyin:/n_l_bufen         # n <=> l
+      - pinyin:/r_l_bufen         # r => l
+      - pinyin:/hu_f_buhun        # hu/f 混（湖南话式）
+      - pinyin:/eng_ong_bufen     # b/p/m/f + eng => ong
       - pinyin:/en_eng_bufen      # en/eng、in/ing 前后鼻音
+      # ---- 拼写纠错 ----
+      - pinyin:/spelling_correction   # nve/nue、ju/jv、gun/guen、gui/guei、jiu/jiou
+      - pinyin:/key_correction        # dagn=>dang、hoa=>hao、zho=>zhong|zhou 等常见手滑
+      # 补回方案本体 mydomain.schema.yaml 的 lv => lü（custom 的 algebra 是整体替换，
+      # 不补这条 lv 就永远打不出「绿/女」）
+      - derive/^([nl])v$/$1ü/
+      # ---- 邻键误触纠正（首字母，键盘上同一排相邻键互换）----
+      # 原理：derive 出的拼式若凑不成合法音节就不会命中任何词条，
+      # 所以这些规则只会「多给一条路」，不会污染正常候选。
+      - derive/^q/w/
+      - derive/^w/q/
+      - derive/^w/e/
+      - derive/^e/w/
+      - derive/^e/r/
+      - derive/^r/e/
+      - derive/^r/t/
+      - derive/^t/r/
+      - derive/^t/y/
+      - derive/^y/t/
+      - derive/^y/u/
+      - derive/^u/y/
+      - derive/^u/i/
+      - derive/^i/u/
+      - derive/^i/o/
+      - derive/^o/i/
+      - derive/^o/p/
+      - derive/^p/o/
+      - derive/^a/s/
+      - derive/^s/a/
+      - derive/^s/d/
+      - derive/^d/s/
+      - derive/^d/f/
+      - derive/^f/d/
+      - derive/^f/g/
+      - derive/^g/f/
+      - derive/^g/h/
+      - derive/^h/g/
+      - derive/^h/j/
+      - derive/^j/h/
+      - derive/^j/k/
+      - derive/^k/j/
+      - derive/^k/l/
+      - derive/^l/k/
+      - derive/^z/x/
+      - derive/^x/z/
+      - derive/^x/c/
+      - derive/^c/x/
+      - derive/^c/v/
+      - derive/^v/c/
+      - derive/^v/b/
+      - derive/^b/v/
+      - derive/^b/n/
+      - derive/^n/b/
+      - derive/^n/m/
+      - derive/^m/n/
       # 注意：这里不加 pinyin:/abbreviation —— 拉丁编码词条（Clash/Nginx/
       # gmail.com 等）会借首字母命中，把正常拼音候选顶掉；简拼由方案里
       # 专职的 mydomain_abbrev 翻译器承担（bt → 崩铁）。
+
+  # ---------- 拉丁词条前缀匹配（打 git 出 GitHub）----------
+  # script_translator 要求编码能被 speller 切成合法拼音音节，
+  # github / deepseek 这类拉丁串切不开，所以打 git / deep 永远不中，
+  # 只有精确的 gh / ds 简拼别名能命中。
+  # table_translator 按编码字面做前缀匹配，正好补这个缺口；
+  # initial_quality 压到 0.2 让它只做兜底，不抢拼音候选的位置。
+  "engine/translators/+": table_translator@mydomain_latin
+  mydomain_latin:
+    dictionary: mydomain
+    enable_completion: true
+    enable_sentence: false
+    # 打开用户词典：用户从候选里选过的拉丁词会被 librime 记进
+    # mydomain.userdb，下次输入同一编码时排到更前面（table_translator.cc
+    # 的 TableTranslator::OnSelect 会调 user_dict_->UpdateEntry）。
+    enable_user_dict: true
+    initial_quality: 0.5
 
   # ---------- 简拼开关 ----------
   # 觉得简拼结果太杂就把它关掉（把 mydomain_abbrev 从 translators 移除）

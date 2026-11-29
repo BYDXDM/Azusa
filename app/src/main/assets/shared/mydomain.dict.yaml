@@ -95,6 +95,7 @@ ChatGPT	chatgpt	1350
 Claude	claude	1250
 Gemini	gemini	1150
 DeepSeek	deepseek	1250
+DeepSeek	de e p	1200
 Copilot	copilot	1100
 Cursor	cursor	1100
 Grok	grok	1100
@@ -519,3 +520,44 @@ config.yaml	clash	80
 记录	ji lu	95
 玄学	xuan xue	90
 保底	bao di	140
+work	work	1000
+work	wo r	980
+Work	work	900
+buddy	buddy	1000
+Buddy	buddy	900
+meeting	meeting	950
+hello	hello	950
+thanks	thanks	950
+please	please	900
+sorry	sorry	900
+team	team	900
+project	project	900
+review	review	900
+report	report	900
+email	email	900
+message	message	900
+update	update	900
+release	release	900
+issue	issue	900
+branch	branch	900
+commit	commit	900
+merge	merge	900
+deploy	deploy	900
+test	test	880
+debug	debug	880
+build	build	880
+script	script	880
+config	config	880
+server	server	880
+client	client	880
+request	request	880
+response	response	880
+error	error	880
+warning	warning	880
+timeout	timeout	880
+token	token	880
+model	model	880
+prompt	prompt	880
+agent	agent	880
+skill	skill	880
+memory	memory	880

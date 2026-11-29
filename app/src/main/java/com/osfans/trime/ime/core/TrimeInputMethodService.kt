@@ -35,6 +35,8 @@ import androidx.core.content.ContextCompat
 import androidx.core.view.updateLayoutParams
 import androidx.lifecycle.lifecycleScope
 import com.osfans.trime.R
+import com.osfans.trime.ai.AiPredictionController
+import com.osfans.trime.ai.AutoLearnEnglish
 import com.osfans.trime.api.LocalApiServer
 import com.osfans.trime.core.KeyModifiers
 import com.osfans.trime.core.KeyValue
@@ -282,8 +284,11 @@ open class TrimeInputMethodService : LifecycleInputMethodService() {
     private fun handleRimeMessage(it: RimeMessage<*>) {
         when (it) {
             is RimeMessage.CommitTextMessage -> {
-                if (!it.data.text.isNullOrEmpty()) {
-                    commitText(it.data.text)
+                val text = it.data.text
+                if (!text.isNullOrEmpty()) {
+                    commitText(text)
+                    // 上屏后交给 AI 联想；内部自带开关/Key 判断与防抖，不阻塞上屏。
+                    AiPredictionController.onCommit(text)
                 }
             }
 
@@ -804,6 +809,9 @@ open class TrimeInputMethodService : LifecycleInputMethodService() {
         // 每日字数统计：commitText 是所有上屏文本的唯一收口点
         // （拼音候选、直接上屏的标点、成对符号都从这里过）。
         TypedCharCounter.record(this, text)
+        // 纯英文词自动记进 custom_phrase.txt（下次部署生效）。
+        // 必须挂在 commitText 上：ascii_composer 直接上屏的英文不走 CommitTextMessage。
+        AutoLearnEnglish.onCommit(text)
         InputFeedbackManager.textCommitSpeak(text)
         // 符号面板里「, . ? !」这类键在主题里是 send 值，会被解析成 10000+ 的符号码
         // （KeyAction.kt:210-216 只填 code、text 留空），既不进 onText 也不是标准键码，

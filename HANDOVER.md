@@ -1438,3 +1438,356 @@ ThemeGoldenTest 基线 44 → 45。
 
 **装机记录**：arm64-v8a release 14.0MB，18:17 构建，装入真机 EAT0220316001355
 （`install -r -t` Success）。真机行为待用户确认。
+
+## 0.12 2026-11-29 第十三轮（词库替换 + AI 联想，已装机验证）
+
+### 一句话
+
+词库从「官方字表 + 44 万行八股文」换成**白霜词库**（669,057 条、带真实词频），
+并新增**上屏后用云端模型猜下一句**的 AI 联想（C++ 插件 + Kotlin 侧）。
+真机 EAT0220316001355 端到端验证通过：上屏「你好」→ 约 1.4 秒后候选栏出现
+「你好呀 / 你好啊 / 很高兴认识你」，数字键选中即可上屏；关闭开关后零网络请求。
+
+### 一、词库：根因与替换
+
+**根因（决定性证据）**：原 `app/src/main/assets/shared/luna_pinyin.dict.yaml`
+是 Rime 官方 2024.02.10 的**字表**（单字 + 生僻字注音，70,803 行），
+「我们 / 中国 / 工作 / 可以 / 什么 / 没有 / 时间 / 问题 / 应该 / 输入」**全部查不到**。
+词组完全靠 `essay.txt`（442,720 行繁体八股文）整句去猜 —— 所以词库「难用」不是错觉。
+
+**替换方案**：合并白霜（iDvel/rime-frost，GitHub 3.8k★）的 base + ext 词库，
+与本地单字表去重后 **669,057 条**，按权重降序，17.5 MB。
+
+| 项 | 值 |
+|---|---|
+| 输出文件 | `app/src/main/assets/shared/luna_pinyin.dict.yaml` + `app/data/rime/luna-pinyin/luna_pinyin.dict.yaml`（两份必须同步，各 18,350,430 字节） |
+| header | `name: luna_pinyin` / `version: "2026.11.29-frost"` / `sort: by_weight` / `use_preset_vocabulary: false` |
+| `use_preset_vocabulary` 改 false 的理由 | 原 `true` 会让 essay.txt 的 44 万行繁体八股文一起参与编译；白霜自带完整词表，不需要它 |
+| 备份 | `D:\ai\work\__temp\trime-backup-20261129\luna_pinyin.dict.yaml.bak-20261129-official`（**必须放在 assets 之外**，否则会被打进 APK —— 第一版就踩了，APK 里多出 18 MB 的 .bak） |
+| 白霜原始文件缓存 | `D:\ai\work\__temp\rime-research\`（frost_base.dict.yaml / frost_ext.dict.yaml / luna_pinyin_merged.dict.yaml） |
+
+**注意**：rime-frost 的默认分支是 **master**（不是 main）；rime-ice 才是 main。
+
+**真机效果**：输入 `ni hao` → 候选「你好 / 利好 / 立好 / 拟好 / 理好 / 你」，「你好」排第一。
+
+### 二、AI 联想：架构
+
+用户选定的路线：**librime 插件层** + **云端 OpenAI 兼容 API** + **上屏后自动触发**。
+
+```
+上屏文本 → AiPredictionController.onCommit（700ms 防抖 + 5 分钟去重）
+        → AiPredictionClient.request（HTTP POST /v1/chat/completions）
+        → Rime.publishAiPrediction(key, candidates)   [JNI]
+        → setRimeOption("ai_prediction", true) + setAiPrediction + refreshAiPrediction + emitResponse()
+        → C++ AiPredictStore（mutex + map，32 key LRU）
+        → AiPredictor::OnContextUpdate 挂 segment（tag "ai_prediction"）
+        → AiPredictTranslator::Query 返回 SimpleCandidate
+        → 候选栏
+```
+
+**C++ 插件**（`app/src/main/jni/librime-ai-predict/`）：
+`ai_predict_store.h/.cc`、`ai_predictor.h/.cc`（Processor，注册名 `ai_predictor`）、
+`ai_predict_translator.h/.cc`（Translator，注册名 `ai_predict_translator`）、
+`ai_predict_module.cc`（`RIME_REGISTER_MODULE(ai_predict)`）、`CMakeLists.txt`。
+接线：`app/src/main/jni/cmake/Rime.cmake` 的 `RIME_PLUGINS` 加 `librime-ai-predict`；
+`librime_jni/CMakeLists.txt` 加 include 路径；`rime_jni.cc` 加 `rime_require_module_ai_predict()`。
+
+**JNI 契约**（class `com.osfans.trime.core.Rime`，全部 `@JvmStatic external`）：
+`setAiPrediction(key: String, candidates: Array<String>)`、`clearAiPrediction(key: String)`、`refreshAiPrediction()`。
+key = 触发时最近一次上屏的纯文本；candidates 最多 3 条。
+
+**Kotlin 侧**（`app/src/main/java/com/osfans/trime/ai/`）：
+`AiPredictionPrefs.kt`（键 `ai_prediction/enabled|endpoint|model|api_key`）、
+`AiPredictionClient.kt`（HttpURLConnection，connect 1000ms / read **12000ms**，max_tokens 40）、
+`AiPredictionController.kt`、`ui/main/settings/AiPredictionSettingsFragment.kt`。
+上屏钩子：`ime/core/TrimeInputMethodService.kt:285-292` 的 `CommitTextMessage` 分支。
+
+**schema 配置**（`mydomain.custom.yaml`，两份同步）：
+```yaml
+"engine/processors/@before 0": predictor
+"engine/processors/@before 1": ai_predictor
+"engine/translators/@before 0": predict_translator
+"engine/translators/@before 1": ai_predict_translator
+switches/+:
+  - { name: ai_prediction, reset: 0, states: [ 关闭 AI 联想, 开启 AI 联想 ] }
+ai_predictor: { max_candidates: 3, max_iterations: 1 }
+```
+
+### 三、三个根因（**最容易再犯，按发现顺序**）
+
+1. **`ai_prediction` 开关 `reset: 0`，Java 侧从不设置它** → `AiPredictor::OnContextUpdate`
+   的 `!ctx->get_option("ai_prediction")` 守卫永远直接 return。
+   修：`Rime.publishAiPredictionToRime` 在 `withRimeContext` 块最前面加
+   `setRimeOption("ai_prediction", true)`。
+
+2. **本地联想（librime-predict）抢先占了空区间 segment** → 上屏后 `Predictor` 立刻挂上
+   `prediction` tag 的 segment，composition 非空，我们的 `!composition.empty()` 守卫永远 return。
+   修：`AiPredictor::OnContextUpdate` 允许**顶替**那个 segment ——
+   仅当 `composition.size() == 1 && tail.HasTag("prediction") && tail.start == tail.end` 时
+   `composition.pop_back()` 再 AddSegment；用户真在组词时一律不介入。
+
+3. **`ctx->update_notifier()` 不会触发 Trime 的 UI 刷新** → 候选加上了，但界面还显示旧候选。
+   `update_notifier` 只通知 librime 内部订阅者，Trime 的候选是 Kotlin 侧主动拉
+   `getRimeResponse` 得来的。修：`publishAiPredictionToRime` 末尾调 `emitResponse()`。
+
+### 四、签名：APK 未签名的根因
+
+`keystore.properties` 里 `storeFile=D:/ai/工作/trime-build/release.jks`（**旧目录名**），
+`build-logic/convention/src/main/kotlin/ProjectExtensions.kt:104-109` 的
+`Project.signKeyFile` 判断 `file.exists()` 失败 → signingConfig 为空 → 产物是
+`trime-arm64-v8a-release-unsigned.apk`，`adb install` 报
+`INSTALL_PARSE_FAILED_NO_CERTIFICATES`。
+修：改成 `D:/ai/work/trime-build/release.jks`，重建后出现 `validateSigningRelease` 任务，
+产物变成 `trime-arm64-v8a-release.apk`（21,857,647 字节）。
+证书：`CN=BYDXDM trime`，SHA-256 `b7cc9bb174bb17eadb476f17c4fb81f4fd19ea055cac6d3b9abf02faad7ca3e2`。
+
+### 五、真机联调踩的坑
+
+- **防火墙**：手机访问电脑 `192.168.1.10:3065` 时 SYN 被丢（浏览器白屏）。
+  加 `New-NetFirewallRule -DisplayName 'Trime AI Predict API 3065' -Direction Inbound -Protocol TCP -LocalPort 3065 -Action Allow -Profile Any` 后立刻通。
+  （ICMP 仍被挡，所以 `ping` 100% 丢包**不代表**端口不通。）
+- **明文 HTTP**：`targetSdk=36` 默认禁止明文。`app/src/main/AndroidManifest.xml:23` 的
+  `<application>` 加 `android:usesCleartextTraffic="true"`。
+- **网段**：用户给的 `10.6.7.7` 是电脑的另一张网卡，**手机到不了**；实际要填电脑
+  WLAN 同网段的 `192.168.1.10`。接口地址必须是**完整 URL**（`AiPredictionClient` 直接
+  `URL(endpoint).openConnection()`）。
+- **文本注入**：trime 作为默认输入法时**会吃掉** `adb shell input text` / `input keyevent`。
+  改用设备上已有的 ADBKeyboard：
+  ```powershell
+  adb shell ime set com.android.adbkeyboard/.AdbIME
+  adb shell am broadcast -a ADB_CLEAR_TEXT
+  adb shell am broadcast -a ADB_INPUT_TEXT --es msg '<文本>'
+  adb shell ime set com.osfans.trime/.ime.core.TrimeInputMethodService
+  ```
+  用完**必须切回** trime。
+- **候选栏点击无效**：`input tap` 点候选栏没反应（整个候选栏是一个自绘 View，
+  UI dump 里只有 `bounds="[36,1266][1044,1422]"` 一个节点）。**改用数字键**：
+  `adb shell input keyevent KEYCODE_2` 选中第 2 个候选，已验证有效。
+- **设置页开关**：开关关闭时接口地址/模型/API Key 三行是 disabled，tap 无反应，
+  **必须先开开关**（弹隐私确认框，确定按钮约 (878,1410)）。
+
+### 六、测试网关的实测延迟
+
+用户提供的测试网关 `http://192.168.1.10:3065/v1`（key `sk-a2a-...`）：
+
+| 模型 | 延迟 | 结果 |
+|---|---|---|
+| `deepseek-v4.1-flash` | 9.3 秒（电脑 curl）/ 1.1～1.4 秒（手机实测） | ✅ **唯一可用** |
+| `hy4flash` | 8.3 秒 | 推理模型，40 token 全被 reasoning_content 吃掉，content 空 |
+| `deepseek-v4.1-flash-sg` | 9.1 秒 | 同上，content 空 |
+| `glm-5.3-flash` | — | `routing_cooldown` |
+| `glm-5-turbo` | — | `{"code":"3006"}` |
+
+**结论**：这个网关只适合联调，生产应换 DeepSeek 官方直连（通常 1～2 秒）。
+`AiPredictionClient.READ_TIMEOUT_MS` 已从 1500 提到 12000 以适配。
+
+### 七、构建路径：`subst T:` 已不再需要
+
+§0.11 记的「必须从 `subst T:` 盘构建」**已过期**。本轮直接在
+`D:\ai\work\trime-build` 下 `BUILD_ABI=arm64-v8a .\gradlew.bat :app:assembleRelease`
+构建成功（增量 25～47 秒，全量约 6 分半），没有出现 ninja 路径或 mojibake 错误。
+
+### 八、还没做的
+
+- AI 联想目前**只对上屏文本做预测**，没有把上下文（前几句）一起发；`recentTexts` 已存 3 条，
+  prompt 里也拼了，但效果未评估。
+- 没有「拒绝候选后不再请求同一 key」的负反馈。
+- 词库还可以继续加：白霜的 `ext` 已并入，但 `others.dict.yaml`（成语/地名等）没并。
+
+### 九、同日优化（用户反馈「省吧」后）
+
+1. **单字上屏不触发**（`AiPredictionController.kt` 的 `onCommit`）：
+   `if (trimmed.length < 2) return`。单字联想本地 N-gram 已覆盖，云端请求留给短语，
+   可省约一半请求。注意这个判断在 `recentTexts` 写入**之后**，所以上下文仍完整。
+
+2. **提示词强化**（`AiPredictionClient.kt` 的 `SYSTEM_PROMPT`）：
+   从「1-3 个短语（每个 1-6 字）」改成「3 个短语（每个 2-8 字），不要重复用户已经输入的文本」。
+   原因：实测出现过 AI 只返回 `["你好"]`（与输入完全相同），候选栏显示一个和输入框一样的词，等于没用。
+
+3. **过滤重复候选**（`AiPredictionClient.request`）：
+   `parseCandidates(...).filter { it != lastLine }`，`lastLine` 是 `userText` 的最后一行（即本次 key）。
+   过滤后为空则不发 segment。
+
+**效果对比**（真机，同样输入「你好」）：
+
+| 版本 | 候选栏 |
+|---|---|
+| 优化前 | 你好（与输入相同，等于无效） |
+| 优化后 | **请问有什么 / 很高兴认识你 / 今天过得** |
+
+### 十、token 成本（用户问「会不会耗很多」）
+
+每次请求约 90 token：system prompt 71 字符（≈55）+ 最近 3 条上屏文本（≈10）+ 输出上限 40（实际 ≈22）。
+两道闸：700ms 防抖 + 5 分钟同 key 去重（LRU 16）。
+按一天 500 次上屏、去重后 300–500 次请求算，约 4.5 万 token/天，DeepSeek 官方价约 **0.1 元/天**。
+
+### 十一、日志 tag 的坑（排查时踩的）
+
+`TrimeApplication.kt:132-143` 的 release Timber 树把 tag 写成 `[${线程名}]`，
+**不是** `rime.trime`。所以 `adb logcat -s rime.trime` **只能看到 C++ 的 LOG(INFO)**，
+Kotlin 侧的 `Timber.i` 要用 `adb logcat -d | Select-String 'AI predict'` 抓。
+另外 release 树只输出 `priority >= Log.INFO`，`Timber.d` 一律不显示——排查时临时把 `Timber.d` 换成
+`Timber.i`，定位完再换回。
+
+### 十二、六项体验需求的落地（2026-11-29）
+
+#### 需求 1：AI 使用统计
+- 新增 `app/src/main/java/com/osfans/trime/ai/AiUsageStats.kt`：独立 SharedPreferences `ai_usage`，
+  每天一个 key `day/yyyy-MM-dd`，值 `requests,prompt,completion,total`，保留 30 天。
+- `AiPredictionClient` 返回类型从 `List<String>` 改为 `Result(candidates, usage)`，
+  `parseUsage` 读网关的 `usage.prompt_tokens / completion_tokens / total_tokens` 与 `quota.percent / reset_at`（字符串，用 `toLongOrNull`）。
+- 设置页新增「使用统计」项，点开弹窗显示今日 / 最近 7 天 / 累计 / 配额。
+- 真机实测：`今日：1 次请求，65 tokens（提示 53 / 生成 12）；配额：44%（deepseek-v4.1-flash）`。
+
+#### 需求 2：英文学词（两套机制，缺一不可）
+1. **词典里已有的词**靠 `mydomain_latin.enable_user_dict: true` —— 选过的候选由
+   `TableTranslator::OnSelect`（`librime/src/rime/gear/table_translator.cc:312-320`）写进
+   `mydomain.user.userdb` 并提权，下次自然排前面。
+2. **词典里没有的全新词**靠新增的 `app/src/main/java/com/osfans/trime/ai/AutoLearnEnglish.kt`：
+   攒字母 → 词边界结算 → 写 `custom_phrase.txt`（`CustomPhraseStore`），下次部署生效。
+- 预置了 40 个常见英文词到两份 `mydomain.dict.yaml`（work/Buddy/meeting/hello/…，权重 880–1000）。
+
+#### 需求 3：拉丁词条前缀匹配
+- `mydomain.custom.yaml` 新增 `table_translator@mydomain_latin`（`dictionary: mydomain`、
+  `enable_completion: true`、`initial_quality: 0.5`）。
+- **关键**：librime 的 table_translator 用 speller 的**音节切分结果**查词典，不是字面前缀。
+  `git` 能中是因为 `gi` 不是合法音节、整串保留；`deep` 被切成 `de|e|p` 就查不到。
+  解法是给词补**音节序列编码**：`DeepSeek\tde e p\t1200`、`work\two r\t980`。
+- 真机：`git` / `gi` / `work` / `wor` / `deep` 全部命中。
+
+#### 需求 6：模糊音 + 拼写纠错 + 邻键误触
+- 根因不是「模糊音不生效」（zh/z 本来就能中），而是 `mydomain.custom.yaml` 的 `speller/algebra`
+  **整体替换**了 schema 本体的 algebra，只 patch 了 3 个节点。
+- 改为 8 个节点 + 1 条 inline + 46 条邻键规则：
+  模糊音 `zh_z_bufen`/`n_l_bufen`/`r_l_bufen`/`hu_f_buhun`/`eng_ong_bufen`/`en_eng_bufen`；
+  纠错 `spelling_correction`/`key_correction`；补回 `derive/^([nl])v$/$1ü/`；
+  邻键 `derive/^q/w/` 这类首字母同排相邻键互换（q-w/e-r/t-y/u-i/o-p、a-s/d-f/g-h/j-k/k-l、z-x/c-v/b-n/n-m 双向）。
+- **不加** `abbreviation`（会让拉丁编码借首字母顶掉拼音候选）、`r_y_bufen`（ren→yin 太激进）、
+  `ziantuan`/`zhongguan`（方言）。
+- 真机：`zongguo`→中国、`lv`→履、`jv`→剧、`hoa`→豪、`zhogn`→粽。
+
+#### 需求 4：上滑清空（2026-11-29 真机验证通过）
+- `CommonKeyboardActionListener.kt` 的 `clearInputBox()` 原来单次 `deleteSurroundingText(10_000, 0)`，
+  多数 InputConnection 实现会截断。改为 `CLEAR_CHUNK = 2_000` + `CLEAR_MAX_ROUNDS = 40` 的分块循环，
+  每轮先用 `getExtractedText` 读光标左侧剩余字符数，读到 0 就停。
+
+#### 需求 5：剪贴板（2026-11-29 真机验证通过）
+- `ClipboardHelper.currentClipText()` 由 private 改 public（`lastBean` 由异步 ingest 更新会滞后）。
+- `InputBarDelegate` 建议条点击改用 `currentClipText() ?: lastBean?.text`，避免刚复制完点到上一条。
+- 建议条文本超过 42 字加省略号，避免不同内容前 42 字相同看起来像重复。
+
+### 十三、英文上屏的路径坑（学词失败三次的根因）
+
+英文模式下**字母键根本不经过 Kotlin 的 `commitText`，也不产生 `CommitTextMessage`**：
+
+- `ascii_composer` 让按键 `kRejected`/`kNoop`，`Rime.processKeyInner` 的 `processRimeKey` 返回 false，
+  于是走 `!handled && forwardToClient` 分支，把按键**转发给客户端 EditText 自己插入**。
+- 所以挂在 `handleRimeMessage` 的 `CommitTextMessage` 分支、挂在 `commitText` 上，**都收不到英文**。
+- 唯一可靠的钩子点是 `app/src/main/java/com/osfans/trime/core/Rime.kt` 的 `processKeyInner`：
+  ```kotlin
+  if (!handled && forwardToClient) {
+      AutoLearnEnglish.onKey(value)   // value 是 XK 码：'a'..'z' = 97..122
+      handleRimeMessage(10, arrayOf(value, modifiers, isVirtual))
+  }
+  ```
+- **两个坑**：① `value` 是 **XK 码**不是 Android KeyEvent 码（`CommonKeyboardActionListener.kt:576` 用
+  `'A'.code + (keyEventCode - KeyEvent.KEYCODE_A)` 换算过），字母是 97–122、空格 32；
+  ② 同一次按键会先后到达 **DOWN 和 UP 两次**，必须用「键码 + 50ms 窗口」去重，否则每个字母记两遍。
+
+### 十四、华为 EMUI 的两个环境坑
+
+1. **INFO 级日志全被屏蔽**：`adb logcat -d` 五千行里 `I` 级别一条都没有，只有 E/W。
+   排查时必须把 `Timber.i` 临时换成 `Timber.w`，或绕开日志直接看文件落盘。
+2. **纯净模式会连弹两次安装确认**：`adb install` 之后要依次点「风险提示 → 继续安装」(约 774,2168)
+   和「安装来源：PC 工具 → 继续安装」(约 540,2040)，否则 `install` 命令本身返回 Success 但包没装上。
+3. **`/sdcard/Android/data/<pkg>/files/` 用 `adb shell cat` 能直接读**，release 包 `run-as` 无效时这是
+   验证文件落盘的唯一办法（`custom_phrase.txt` 就是这么确认写入成功的）。
+
+
+
+---
+
+## 0.13 2026-11-29 第十四轮（候选栏点击穿透 + 句号键 + 单字权重，MuMu 验证）
+
+### 一句话现状
+
+四项修复全部在 MuMu 模拟器上验证通过；真机 EAT0220316001355 已弃用，测试统一走 MuMu。
+
+### 一、候选栏下半部分点不到（用户 m02809「有时候选择词语但是不上屏」）
+
+**根因**：候选栏容器高 = `candidate_view_height + comment_height` = 32+12 = 44dp（88px），
+但候选项 `CandidateItemUi.kt:172` 只按 `candidate_view_height`（32dp=64px）高、顶部对齐 →
+容器底部 24px 是 comment 空白区，**不响应点击**，事件冒泡到下层键盘（点候选反而打出一个字母 Q）。
+
+**修法**：`app/src/main/assets/shared/trime.yaml:63-68`
+`candidate_view_height: 32 → 44`、`comment_height: 12 → 0`。总高不变，候选项占满容器。
+
+**验证**：点 (170,1070) 与 (170,1095)（候选栏 62% 与 95% 高度）均成功上屏「你好」。
+
+**高度链路（排查时按这个顺序看）**：
+
+- `app/src/main/java/com/osfans/trime/data/theme/model/GeneralStyleGeometry.kt:19-30`
+  `effectiveCandidateViewHeight`（可被用户偏好覆盖）、`effectiveCandidateBarHeight = 前者 + commentHeight`
+- `app/src/main/java/com/osfans/trime/ime/bar/InputBarDelegate.kt:77` `themedHeight = effectiveCandidateBarHeight`
+- `app/src/main/java/com/osfans/trime/ime/core/InputView.kt:223` `lParams(matchParent, dp(inputBar.themedHeight))`
+- `app/src/main/java/com/osfans/trime/ime/candidates/CandidateItemUi.kt:172`
+  `lParams(wrapContent, dp(theme.generalStyle.effectiveCandidateViewHeight))`
+- `app/src/main/java/com/osfans/trime/data/prefs/UserOverride.kt:23`
+  `resolveUserOverride = if (override > 0) unit(override) else themed` —— 设置里的「候选栏高度」滑块会覆盖主题值
+
+### 二、句号键直接上屏半角点（用户 m01750）
+
+**改动**：
+
+- `app/src/main/assets/shared/trime.yaml:432`
+  `- { click: { commit: '.' }, label: '。', long_click: { commit: '。' }, swipe_up: '〉' }`
+- `app/src/main/java/com/osfans/trime/ime/keyboard/CommonKeyboardActionListener.kt:154-159`
+  `service.commitText(action.commit)` → `service.commitQuickSymbol(action.commit)`
+
+**理由**：`commitText` 不结清 Rime 组词，组词态下会把预编辑区留在原地、拼音丢失。
+`KeyActionToken.kt:29-42` 的 `decode` 支持 `is YamlMap -> Inline(commit/text/label)`，键位内联提交是合法语法。
+
+**验证**：打 `nihao` 后点句号键 → 输入框 `你好.`（半角点直接上屏，没停候选栏）。
+
+### 三、单字候选全是生僻字
+
+**根因**：官方 `luna_pinyin.dict.yaml` 第三列**不是字频**，是多音字消歧权重（0-100），
+48,972 条单字里 47,325 条为 0。`a` 音排序 `啊(100) 嗄(100) 阿(99.89)` —— 生僻字「嗄」排第二。
+
+**修法**：用 rime-ice 的 `cn_dicts/8105.dict.yaml`（8,757 条真实字频）按「字 + 制表符 + 拼音」精确匹配，
+权重 = 8105 值 / 10 取整；未命中的 40,598 条保留 0。两份副本同步写回（各 18,365,115 B / 669,057 行）：
+`app/src/main/assets/shared/luna_pinyin.dict.yaml` 与 `app/data/rime/luna-pinyin/luna_pinyin.dict.yaml`。
+
+**验证**：打 `a` → 啊 / 阿 / 吖 / 锕 / 吁 / 嗄 / 腌 / 呵 / ㄚ（「嗄」从第二沉到第六）。
+
+### 四、数字上滑手势：用户澄清是 uu 远程的问题，已回滚
+
+用户 m02991 原话：「不要改动我的上滑输入!那个数字上不了屏是uu远程问题」。
+已把误改的 `trime.yaml:380-393` 完全回滚成 `- { click: 'q', label_symbol: '1', swipe_up: '1', swipe_down: '!' }`。
+
+**教训**：手势方向是用户肌肉记忆，不要在没确认前改。
+
+### 五、MuMu 模拟器测试台（真机已弃用）
+
+- 启动 `MuMuManager.exe control -v 0 launch`（在 `D:\游戏\MuMuPlayer\nx_main\`）→ `adb connect 127.0.0.1:16384`。
+- **双屏分裂是常态**：app 每次启动被分到新虚拟屏（display 2→3→4→5→6→7 递增不回收），IME 窗口固定在 display 0。
+- `screencap -d N`（N≠0）一律失败，只有 display 0 能截 —— 截图里是「桌面 + 键盘」，看不到 app。
+- 读 app 输入框：`uiautomator dump` + `[System.Text.Encoding]::UTF8.GetString(...)`。
+- 点键盘/候选：`input -d 0 tap x y`；给 app 打键：`input -d <appDisplay> keyevent ...`。
+- 装包后必做：`ime set com.osfans.trime/.ime.core.TrimeInputMethodService`（`am force-stop` 后会被重置成搜狗）。
+- 覆盖安装后进 SetupActivity：跳过 (450,1552) → 「好的，谢谢」(727,848)。
+- 部署按钮 (676,56)，logcat 确认 `finished updating schemas: 4 success, 0 failure`。
+
+### 六、签名：APK 未签名的根因
+
+`keystore.properties` 的 `storeFile` 写着旧目录 `D:/ai/工作/trime-build/release.jks`，
+`build-logic/convention/src/main/kotlin/ProjectExtensions.kt:104-109` 的 `file.exists()` 失败 →
+`signKeyFile` 为 null → `app/build.gradle.kts:62-70` 的 signingConfig 为空 → 无签名 →
+`INSTALL_PARSE_FAILED_NO_CERTIFICATES`。改成 `D:/ai/work/trime-build/release.jks` 后出现
+`validateSigningRelease` 任务，产物带签名（`CN=BYDXDM trime`）。
+
+### 七、还没做的
+
+- **uu 远程的按键被替换为换行**：本机无 uu 远程 App（`pm list packages -3` 里没有），
+  跑在用户自己的设备上，无法从这边改。
+- AI 联想端到端验证（网关三项配置已填，尚未测出 AI 候选）。

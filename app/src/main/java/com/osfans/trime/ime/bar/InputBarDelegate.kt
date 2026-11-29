@@ -96,7 +96,10 @@ class InputBarDelegate(override val di: DI) :
             if (it.text.isNullOrEmpty()) {
                 isClipboardFresh = false
             } else {
-                alwaysUi.clipboardUi.text.text = it.text.take(42)
+                // 长文本截断后必须带省略号：否则不同内容的前 42 字相同，
+                // 建议条看起来就像「重复显示同一项」
+                alwaysUi.clipboardUi.text.text =
+                    if (it.text.length > 42) it.text.take(42) + "…" else it.text
                 isClipboardFresh = true
                 launchClipboardTimeoutJob()
             }
@@ -147,7 +150,9 @@ class InputBarDelegate(override val di: DI) :
             }
             clipboardUi.suggestionView.apply {
                 setOnClickListener {
-                    val content = ClipboardHelper.lastBean?.text
+                    // 优先读实时剪贴板：lastBean 由异步 ingest 更新，刚复制完就点
+                    // 会拿到上一条内容（粘出旧的长文本）。读不到才退回 lastBean。
+                    val content = ClipboardHelper.currentClipText() ?: ClipboardHelper.lastBean?.text
                     content?.let { service.commitText(it) }
                     dismissClipboardSuggestion()
                 }

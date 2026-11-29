@@ -11,6 +11,7 @@ import androidx.navigation.createGraph
 import androidx.navigation.fragment.fragment
 import com.osfans.trime.R
 import com.osfans.trime.ui.main.settings.AdvancedSettingsFragment
+import com.osfans.trime.ui.main.settings.AiPredictionSettingsFragment
 import com.osfans.trime.ui.main.settings.BackgroundPickerFragment
 import com.osfans.trime.ui.main.settings.CandidatesSettingsFragment
 import com.osfans.trime.ui.main.settings.ClipboardSettingsFragment
@@ -54,6 +55,9 @@ sealed class NavigationRoute : Parcelable {
 
     @Serializable
     data object CandidatesWindow : NavigationRoute()
+
+    @Serializable
+    data object AiPrediction : NavigationRoute()
 
     @Serializable
     data object Theme : NavigationRoute()
@@ -108,6 +112,9 @@ sealed class NavigationRoute : Parcelable {
             }
             fragment<CandidatesSettingsFragment, CandidatesWindow> {
                 label = ctx.getString(R.string.candidates_window)
+            }
+            fragment<AiPredictionSettingsFragment, AiPrediction> {
+                label = ctx.getString(R.string.ai_prediction)
             }
             fragment<ThemeSettingsFragment, Theme> {
                 label = ctx.getString(R.string.theme)

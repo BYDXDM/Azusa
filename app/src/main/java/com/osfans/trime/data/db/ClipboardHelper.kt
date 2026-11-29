@@ -180,7 +180,14 @@ object ClipboardHelper :
     /** 键盘这一次弹出期间已经处理过的剪贴板内容，避免切换输入框时反复弹提示 */
     private var lastSyncedText: String? = null
 
-    private fun currentClipText(): String? = clipboardManager.primaryClip?.let { DatabaseBean.fromClipData(it)?.text }
+    /**
+     * 读系统剪贴板的实时内容。
+     *
+     * 建议条点击必须走这里而不是 [lastBean]：`ingest` 是异步协程，用户复制完
+     * 立刻点建议条时 [lastBean] 还停在上一条（表现为「粘贴短文本却贴出上一次的长文本」）。
+     * 本输入法此刻持有焦点，读剪贴板一定合法。
+     */
+    fun currentClipText(): String? = clipboardManager.primaryClip?.let { DatabaseBean.fromClipData(it)?.text }
 
     /** 键盘收起时把当时的剪贴板内容记为「用户已见过」；读不到就不覆盖，避免下次误判为「有新内容」 */
     fun onKeyboardHidden() {

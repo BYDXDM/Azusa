@@ -10,6 +10,7 @@ import android.content.Intent
 import android.os.SystemClock
 import android.view.ContextThemeWrapper
 import android.view.KeyEvent
+import android.view.inputmethod.ExtractedTextRequest
 import android.view.inputmethod.InputConnection
 import android.widget.Toast
 import androidx.lifecycle.lifecycleScope
@@ -54,10 +55,16 @@ import timber.log.Timber
 private const val CLEAR_SETTLE_MS = 80L
 
 /**
- * 删除键上滑「清空」时，一次向 `deleteSurroundingText` 请求删除的字符数。
- * 取一个大到足以覆盖任何正常输入框、又不至于溢出的值。
+ * 删除键上滑「清空」时，单次向 `deleteSurroundingText` 请求删除的字符数。
+ *
+ * 多数 InputConnection 实现（TextView、WebView 内核、微信等）对单次删除有内部上限，
+ * 一次传 10000 只会删掉一小段，长文本就表现为「上滑清空只删了一点点」。
+ * 因此改成按块循环，直到 getExtractedText 报告光标前已经没有内容。
  */
-private const val CLEAR_MAX_CHARS = 10_000
+private const val CLEAR_CHUNK = 2_000
+
+/** 分块删除的最大轮数，防止输入框不响应 getExtractedText 时死循环（2000 × 40 = 8 万字）。 */
+private const val CLEAR_MAX_ROUNDS = 40
 
 class CommonKeyboardActionListener(override val di: DI) : DIAware {
 
@@ -145,7 +152,9 @@ class CommonKeyboardActionListener(override val di: DI) : DIAware {
                 val text = action.getText(KeyboardWindow.currentKeyboard)
                 val shouldHandle = when {
                     action.commit.isNotEmpty() -> {
-                        service.commitText(action.commit)
+                        // 走 commitQuickSymbol 而不是 commitText：后者不结清 Rime 组词，
+                        // 组词态下直接插入文本会把预编辑区留在原地、拼音丢失。
+                        service.commitQuickSymbol(action.commit)
                         keyboardWindow.returnFromSymbolsAfterCommit(action.commit)
                         false
                     }
@@ -281,7 +290,18 @@ class CommonKeyboardActionListener(override val di: DI) : DIAware {
                 ic.beginBatchEdit()
                 ic.sendKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MOVE_END))
                 ic.sendKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_MOVE_END))
-                ic.deleteSurroundingText(CLEAR_MAX_CHARS, 0)
+                // 分块循环删：单次 deleteSurroundingText 在大文本上会被 InputConnection
+                // 截断，一次传大数只删掉一小段（长文本表现为「清不干净」）。
+                var round = 0
+                while (round++ < CLEAR_MAX_ROUNDS) {
+                    val beforeCursor =
+                        runCatching {
+                            ic.getExtractedText(ExtractedTextRequest(), 0)
+                                ?.let { (it.selectionStart - it.startOffset).coerceAtLeast(0) }
+                        }.getOrNull() ?: CLEAR_CHUNK // 不实现 getExtractedText 的输入框按满块继续删
+                    if (beforeCursor == 0) break
+                    ic.deleteSurroundingText(minOf(beforeCursor, CLEAR_CHUNK), 0)
+                }
                 ic.endBatchEdit()
             }
 

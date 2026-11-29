@@ -99,6 +99,11 @@ class MainFragment : PaddingPreferenceFragment() {
                     NavigationRoute.CandidatesWindow,
                 )
                 addDestinationPreference(
+                    R.string.ai_prediction,
+                    R.drawable.ic_baseline_star_24,
+                    NavigationRoute.AiPrediction,
+                )
+                addDestinationPreference(
                     R.string.theme,
                     R.drawable.ic_baseline_color_lens_24,
                     NavigationRoute.Theme,

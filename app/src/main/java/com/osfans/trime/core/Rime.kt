@@ -6,6 +6,7 @@
 package com.osfans.trime.core
 
 import com.osfans.trime.BuildConfig
+import com.osfans.trime.ai.AutoLearnEnglish
 import com.osfans.trime.data.base.DataManager
 import com.osfans.trime.data.opencc.OpenCCDictManager
 import com.osfans.trime.data.prefs.AppPrefs
@@ -90,6 +91,8 @@ class Rime :
         if (lifecycle.currentState != RimeLifecycle.State.STOPPED) {
             throw IllegalStateException("Rime has already been created!")
         }
+        // 供 AI 联想等非 Rime 会话持有者通过伴生对象把任务送回 Rime 线程。
+        currentInstance = this
     }
 
     private suspend inline fun <T> withRimeContext(crossinline block: suspend () -> T): T = withContext(dispatcher) {
@@ -343,6 +346,33 @@ class Rime :
         emitResponse()
     }
 
+    /**
+     * 把一次 AI 联想结果交给 native predictor（必须切到 Rime 线程）。
+     *
+     * setAiPrediction/refreshAiPrediction 由 C++ 侧实现；此处用 runCatching 兜底，
+     * 避免 native 尚未实现时抛 UnsatisfiedLinkError 崩溃。
+     */
+    internal suspend fun publishAiPredictionToRime(
+        key: String,
+        candidates: Array<String>,
+    ) {
+        // 未就绪时 native 侧尚未初始化，直接丢弃结果，避免在 STOPPING/STOPPED 上打 JNI。
+        if (lifecycle.currentState != RimeLifecycle.State.READY) return
+        withRimeContext {
+            // schema 里 ai_prediction 开关 reset: 0，每次会话都是关闭的；
+            // 没有这次显式开启，native predictor 会直接跳过出候选。
+            runCatching { setRimeOption("ai_prediction", true) }
+                .onFailure { Timber.w(it, "enable ai_prediction failed") }
+            runCatching { setAiPrediction(key, candidates) }
+                .onFailure { Timber.w(it, "setAiPrediction failed") }
+            runCatching { refreshAiPrediction() }
+                .onFailure { Timber.w(it, "refreshAiPrediction failed") }
+            // update_notifier 只通知 librime 内部订阅者，不会触发 Trime 的
+            // notification_handler；不主动拉一次候选，UI 还停在本地联想上。
+            emitResponse()
+        }
+    }
+
     private fun startRime(fullCheck: Boolean) {
         DataManager.sync()
         val sharedDataDir = DataManager.sharedDataDir.absolutePath
@@ -368,6 +398,9 @@ class Rime :
         val handled = processRimeKey(value, modifiers)
         emitResponse()
         if (!handled && forwardToClient) {
+            // 英文模式下 librime 不处理字母键，按键直接转给客户端插入，
+            // 既不经过 commitText 也不产生 CommitTextMessage，只能在这里记录。
+            AutoLearnEnglish.onKey(value)
             handleRimeMessage(
                 10, // RimeMessage.MessageType.Key,
                 arrayOf(value, modifiers, isVirtual),
@@ -578,6 +611,51 @@ class Rime :
 
         private val rimeMessageHandlers = CopyOnWriteArrayList<(RimeMessage<*>) -> Unit>()
 
+        // 进程内唯一的 Rime 实例，由 init 赋值。
+        @Volatile
+        private var currentInstance: Rime? = null
+
+        /**
+         * 供 [com.osfans.trime.ai.AiPredictionController] 从任意线程调用，
+         * 内部转发到实例并在 Rime 线程执行。
+         */
+        internal suspend fun publishAiPrediction(
+            key: String,
+            candidates: Array<String>,
+        ) {
+            currentInstance?.publishAiPredictionToRime(key, candidates)
+        }
+
+        /**
+         * 关闭 native 侧的 ai_prediction 开关。
+         *
+         * schema 里 reset: 0 只在会话重建时生效；用户中途关掉设置页的开关时
+         * 这个 option 仍是 true，native predictor 会继续拿缓存里的旧候选出联想。
+         */
+        internal suspend fun disableAiPrediction() {
+            val instance = currentInstance ?: return
+            if (instance.lifecycle.currentState != RimeLifecycle.State.READY) return
+            instance.withRimeContext {
+                runCatching { setRimeOption("ai_prediction", false) }
+                    .onFailure { Timber.w(it, "disable ai_prediction failed") }
+            }
+        }
+
+        /**
+         * 丢弃某个 key 的 AI 候选缓存。
+         *
+         * 请求成功但结果被过滤成空（模型只复读了输入）时必须调用，否则上一次
+         * 留下的旧候选会继续挂在这个 key 上，用户看到的是过期联想。
+         */
+        internal suspend fun clearAiPredictionFor(key: String) {
+            val instance = currentInstance ?: return
+            if (instance.lifecycle.currentState != RimeLifecycle.State.READY) return
+            instance.withRimeContext {
+                runCatching { clearAiPrediction(key) }
+                    .onFailure { Timber.w(it, "clearAiPrediction failed") }
+            }
+        }
+
         init {
             System.loadLibrary("rime_jni")
         }
@@ -606,6 +684,20 @@ class Rime :
             text: String,
             dbPath: String,
         ): Boolean
+
+        // AI 联想：key 为触发预测时最近一次上屏的纯文本，candidates 最多 3 条。
+        // 由 native predictor 在上屏后以 commit_history().back().text 为 key 查缓存。
+        @JvmStatic
+        external fun setAiPrediction(
+            key: String,
+            candidates: Array<String>,
+        )
+
+        @JvmStatic
+        external fun clearAiPrediction(key: String)
+
+        @JvmStatic
+        external fun refreshAiPrediction()
 
         @JvmStatic
         external fun deployRimeSchemaFile(schemaFile: String): Boolean

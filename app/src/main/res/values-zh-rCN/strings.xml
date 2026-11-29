@@ -280,4 +280,15 @@
     <string name="key_gap_override">键距</string>
     <string name="candidate_bar_height_override">候选栏高度</string>
     <string name="follow_theme">跟随主题</string>
+    <string name="ai_prediction">AI 联想</string>
+    <string name="ai_prediction_enabled_title">启用 AI 联想</string>
+    <string name="ai_prediction_enabled_summary">输入内容会发送到你配置的 AI 服务</string>
+    <string name="ai_prediction_enabled_warning">输入内容会发送到你配置的 AI 服务，请确认你信任该服务并已了解其隐私政策。</string>
+    <string name="ai_prediction_endpoint_title">接口地址</string>
+    <string name="ai_prediction_model_title">模型</string>
+    <string name="ai_prediction_api_key_title">API Key</string>
+    <string name="ai_prediction_api_key_message">留空则不会发起任何请求</string>
+    <string name="ai_prediction_stats_title">使用统计</string>
+    <string name="ai_prediction_stats_summary">查看请求次数与 token 消耗</string>
+    <string name="ai_prediction_stats_dialog_title">AI 联想使用统计</string>
 </resources>

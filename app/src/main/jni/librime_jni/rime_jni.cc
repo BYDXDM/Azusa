@@ -8,6 +8,10 @@
 #include <string>
 #include <vector>
 
+#include <rime/context.h>
+#include <rime/service.h>
+
+#include "ai_predict_store.h"
 #include "frontend.h"
 #include "jni-utils.h"
 #include "objconv.h"
@@ -19,11 +23,13 @@
 extern void rime_require_module_lua();
 extern void rime_require_module_octagram();
 extern void rime_require_module_predict();
+extern void rime_require_module_ai_predict();
 // librime is compiled as a static library, we have to link modules explicitly
 static void declare_librime_module_dependencies() {
   rime_require_module_lua();
   rime_require_module_octagram();
   rime_require_module_predict();
+  rime_require_module_ai_predict();
 }
 
 class Rime {
@@ -210,6 +216,27 @@ class Rime {
   bool sync() {
     session_.reset();
     return rime->sync_user_data();
+  }
+
+  // AI 联想：Kotlin 侧写好候选缓存后主动触发一次 context 更新，
+  // 让 AiPredictor 在「无组合、有上屏历史」时立刻挂上新的联想候选。
+  // 只借用当前 session 的 Context（update_notifier 属于 Context），
+  // 不改线程模型：调用仍发生在原来的 JNI 线程上。
+  bool refreshAiPrediction() {
+    auto id = session(/*requestNewSession=*/false);
+    if (!id) {
+      return false;
+    }
+    auto active = rime::Service::instance().GetSession(id);
+    if (!active) {
+      return false;
+    }
+    auto* ctx = active->context();
+    if (!ctx) {
+      return false;
+    }
+    ctx->update_notifier()(ctx);
+    return true;
   }
 
  private:
@@ -473,4 +500,48 @@ Java_com_osfans_trime_core_Rime_getRimeResponse(JNIEnv* env, jclass clazz,
   }
   return rimeResponseToJObject(env, jCommit, jComposition, jCandidates,
                                jStatus);
+}
+
+// AI 联想：Kotlin 侧把「某个上屏文本 → 候选列表」整体写入进程内缓存。
+// 缓存是带上限的（见 ai_predict_store.h），写入不在输入线程上做任何计算。
+extern "C" JNIEXPORT void JNICALL
+Java_com_osfans_trime_core_Rime_setAiPrediction(JNIEnv* env, jclass /* thiz */,
+                                                jstring key,
+                                                jobjectArray candidates) {
+  if (!key) {
+    return;
+  }
+  std::string key_str = CString(env, key);
+  std::vector<std::string> texts;
+  if (candidates) {
+    auto count = env->GetArrayLength(candidates);
+    texts.reserve(static_cast<size_t>(count < 0 ? 0 : count));
+    for (jsize i = 0; i < count; ++i) {
+      auto item = JRef<jstring>(
+          env,
+          reinterpret_cast<jstring>(env->GetObjectArrayElement(candidates, i)));
+      if (!*item) {
+        continue;
+      }
+      std::string text = CString(env, *item);
+      texts.push_back(text);
+    }
+  }
+  rime::AiPredictStore::Instance().Set(key_str, texts);
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_osfans_trime_core_Rime_clearAiPrediction(JNIEnv* env, jclass /* thiz */,
+                                                  jstring key) {
+  if (!key) {
+    return;
+  }
+  std::string key_str = CString(env, key);
+  rime::AiPredictStore::Instance().Clear(key_str);
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_osfans_trime_core_Rime_refreshAiPrediction(JNIEnv* /* env */,
+                                                    jclass /* thiz */) {
+  Rime::Instance().refreshAiPrediction();
 }

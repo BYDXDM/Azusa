@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 # if you want to add some new plugins, add them to librime_jni/rime_jni.cc too
-set(RIME_PLUGINS librime-lua librime-octagram librime-predict)
+set(RIME_PLUGINS librime-lua librime-octagram librime-predict librime-ai-predict)
 
 # Link a plugin directory into librime/plugins/<name>, and make sure the result
 # is actually usable.
