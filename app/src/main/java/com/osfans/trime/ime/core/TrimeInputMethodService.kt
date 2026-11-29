@@ -304,7 +304,17 @@ open class TrimeInputMethodService : LifecycleInputMethodService() {
 
                             else -> {
                                 val keyCode = it.value.keyCode
-                                if (keyCode != KeyEvent.KEYCODE_UNKNOWN) {
+                                // 数字键 0-9：Rime 不处理说明当前没有候选可选（有候选时
+                                // selector 会消费数字键选词，根本走不到这里）。此时若把
+                                // KEYCODE_n 原样转发给目标 app，部分应用会整个吞掉
+                                // （MuMu 桌面搜索框实测），表现为按数字既不上屏也没反应。
+                                // 直接 commitText 更可靠，并顺带进入字数统计与英文缓冲。
+                                val digit = it.value.value
+                                val plainDigit = digit in '0'.code..'9'.code &&
+                                    !it.modifiers.alt && !it.modifiers.ctrl && !it.modifiers.meta
+                                if (plainDigit) {
+                                    commitText(digit.toChar().toString())
+                                } else if (keyCode != KeyEvent.KEYCODE_UNKNOWN) {
                                     // recognized keyCode
                                     sendDownUpKeyEvent(
                                         keyCode,
