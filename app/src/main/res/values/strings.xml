@@ -291,6 +291,11 @@
     <string name="ai_prediction_model_title">Model</string>
     <string name="ai_prediction_api_key_title">API key</string>
     <string name="ai_prediction_api_key_message">Leave empty to disable AI predictions</string>
+    <string name="ai_prediction_endpoint2_title">Fallback endpoint</string>
+    <string name="ai_prediction_endpoint2_summary">Switch here when the primary endpoint fails; leave empty to disable</string>
+    <string name="ai_prediction_model2_title">Fallback model</string>
+    <string name="ai_prediction_api_key2_title">Fallback API key</string>
+    <string name="ai_prediction_api_key2_message">Leave empty to reuse the primary key</string>
     <string name="ai_prediction_stats_title">Usage stats</string>
     <string name="ai_prediction_stats_summary">View request count and token usage</string>
     <string name="ai_prediction_stats_dialog_title">AI prediction usage</string>

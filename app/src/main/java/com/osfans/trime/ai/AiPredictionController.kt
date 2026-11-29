@@ -7,6 +7,7 @@ package com.osfans.trime.ai
 
 import android.os.SystemClock
 import com.osfans.trime.core.Rime
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -27,6 +28,9 @@ object AiPredictionController {
     private const val DEBOUNCE_MS = 700L
     private const val DEDUP_WINDOW_MS = 5 * 60 * 1000L
     private const val DEDUP_CACHE_SIZE = 16
+
+    /** 主接口失败后，这段时间内一律走备用接口；到期后的第一次请求重新尝试主接口。 */
+    private const val FAILOVER_COOLDOWN_MS = 30 * 60 * 1000L
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
@@ -65,7 +69,8 @@ object AiPredictionController {
             disableNative()
             return
         }
-        if (prefs.apiKey.getValue().isBlank()) {
+        // 只配了备用接口时主 Key 可以留空，两个都空才真的没法发请求。
+        if (prefs.apiKey.getValue().isBlank() && prefs.apiKey2.getValue().isBlank()) {
             Timber.d("AI predict skip: blank api key")
             return
         }
@@ -82,16 +87,13 @@ object AiPredictionController {
 
         val prefs = AiPredictionPrefs.defaultInstance()
         if (!prefs.enabled.getValue()) return
-        val apiKey = prefs.apiKey.getValue()
-        if (apiKey.isBlank()) return
-        val endpoint = prefs.endpoint.getValue()
-        val model = prefs.model.getValue()
+        if (prefs.apiKey.getValue().isBlank() && prefs.apiKey2.getValue().isBlank()) return
         val userText = synchronized(recentTexts) { recentTexts.joinToString("\n") }
 
-        Timber.d("AI predict request: key=%s model=%s", key, model)
+        Timber.d("AI predict request: key=%s model=%s", key, prefs.model.getValue())
         val startedAt = SystemClock.elapsedRealtime()
         val result = runCatching {
-            AiPredictionClient.request(endpoint, model, apiKey, userText)
+            requestWithFallback(userText)
         }.getOrElse {
             Timber.w(it, "AI prediction request failed")
             return
@@ -117,6 +119,55 @@ object AiPredictionController {
         }.onSuccess {
             nativeEnabled = true
             Timber.d("AI predict published: %s", key)
+        }
+    }
+
+    /** 备用接口的完整配置；任一必填项为空即返回 null，表示未配置备用接口。 */
+    private data class Endpoint(
+        val endpoint: String,
+        val model: String,
+        val apiKey: String,
+    )
+
+    private fun secondaryEndpoint(prefs: AiPredictionPrefs): Endpoint? {
+        val endpoint = prefs.endpoint2.getValue().trim()
+        val model = prefs.model2.getValue().trim()
+        if (endpoint.isEmpty() || model.isEmpty()) return null
+        // 备用 Key 留空时复用主 Key：多数网关是同一个 Key 下的不同地址。
+        val apiKey = prefs.apiKey2.getValue().ifBlank { prefs.apiKey.getValue() }
+        return Endpoint(endpoint, model, apiKey)
+    }
+
+    /**
+     * 主接口无响应时切到备用接口，并让备用接口至少接管 [FAILOVER_COOLDOWN_MS]。
+     *
+     * 切换是即时的：主接口这次失败后立刻用备用接口把当前请求重发一次，用户不必等半小时；
+     * 冷却期只是保证接下来半小时不再反复撞主接口。冷却到期后不主动探测，
+     * 而是在下一次真实请求时重新尝试主接口——成功即静默回主，失败则重新开始计时。
+     */
+    private suspend fun requestWithFallback(userText: String): AiPredictionClient.Result {
+        val prefs = AiPredictionPrefs.defaultInstance()
+        val secondary = secondaryEndpoint(prefs)
+        val now = System.currentTimeMillis()
+        if (secondary != null && now < prefs.failoverUntil.getValue()) {
+            Timber.d("AI predict: primary in cooldown, using fallback")
+            return AiPredictionClient.request(secondary.endpoint, secondary.model, secondary.apiKey, userText)
+        }
+
+        return try {
+            AiPredictionClient.request(
+                prefs.endpoint.getValue(),
+                prefs.model.getValue(),
+                prefs.apiKey.getValue(),
+                userText,
+            )
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            if (secondary == null) throw e
+            Timber.w(e, "AI predict: primary failed, falling back for %dms", FAILOVER_COOLDOWN_MS)
+            prefs.failoverUntil.setValue(now + FAILOVER_COOLDOWN_MS)
+            AiPredictionClient.request(secondary.endpoint, secondary.model, secondary.apiKey, userText)
         }
     }
 

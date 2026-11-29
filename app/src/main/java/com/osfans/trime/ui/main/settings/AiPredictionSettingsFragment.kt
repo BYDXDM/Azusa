@@ -7,6 +7,7 @@ package com.osfans.trime.ui.main.settings
 
 import android.content.DialogInterface
 import android.text.InputType
+import androidx.annotation.StringRes
 import androidx.appcompat.app.AlertDialog
 import androidx.preference.EditTextPreference
 import androidx.preference.Preference
@@ -35,18 +36,14 @@ class AiPredictionSettingsFragment : PreferenceDelegateFragment(AiPredictionPref
             }
         }
         // 项目既有的 EditText delegate 不支持密码输入，这里补上，并避免明文 Key 显示在列表里。
-        screen.findPreference<EditTextPreference>(AiPredictionPrefs.API_KEY)?.apply {
-            setOnBindEditTextListener { editText ->
-                editText.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
-            }
+        maskSecret(screen, AiPredictionPrefs.API_KEY, R.string.ai_prediction_api_key_message)
+        maskSecret(screen, AiPredictionPrefs.API_KEY_2, R.string.ai_prediction_api_key2_message)
+        // EditText delegate 只会显示当前值，空值时补一句用途说明。
+        screen.findPreference<EditTextPreference>(AiPredictionPrefs.ENDPOINT_2)?.apply {
             summaryProvider =
                 Preference.SummaryProvider<EditTextPreference> { preference ->
-                    val saved = preference.text
-                    if (saved.isNullOrBlank()) {
-                        preference.context.getString(R.string.ai_prediction_api_key_message)
-                    } else {
-                        "••••••••"
-                    }
+                    preference.text?.takeIf { it.isNotBlank() }
+                        ?: preference.context.getString(R.string.ai_prediction_endpoint2_summary)
                 }
         }
         screen.addPreference(
@@ -60,6 +57,27 @@ class AiPredictionSettingsFragment : PreferenceDelegateFragment(AiPredictionPref
                 }
             },
         )
+    }
+
+    /** 把 Key 输入框改成密码样式，并在列表里只显示掩码。 */
+    private fun maskSecret(
+        screen: PreferenceScreen,
+        key: String,
+        @StringRes emptyHint: Int,
+    ) {
+        screen.findPreference<EditTextPreference>(key)?.apply {
+            setOnBindEditTextListener { editText ->
+                editText.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+            }
+            summaryProvider =
+                Preference.SummaryProvider<EditTextPreference> { preference ->
+                    if (preference.text.isNullOrBlank()) {
+                        preference.context.getString(emptyHint)
+                    } else {
+                        "••••••••"
+                    }
+                }
+        }
     }
 
     /** 用量数字直接读 [AiUsageStats]，不做缓存：Dialog 每次打开都是最新值。 */

@@ -289,6 +289,11 @@
     <string name="ai_prediction_model_title">模型</string>
     <string name="ai_prediction_api_key_title">API Key</string>
     <string name="ai_prediction_api_key_message">留空则不会发起任何请求</string>
+    <string name="ai_prediction_endpoint2_title">备用接口地址</string>
+    <string name="ai_prediction_endpoint2_summary">主接口失败时自动切换到这里；留空则不启用</string>
+    <string name="ai_prediction_model2_title">备用模型</string>
+    <string name="ai_prediction_api_key2_title">备用 API Key</string>
+    <string name="ai_prediction_api_key2_message">留空则复用主接口的 Key</string>
     <string name="ai_prediction_stats_title">使用统计</string>
     <string name="ai_prediction_stats_summary">查看请求次数与 token 消耗</string>
     <string name="ai_prediction_stats_dialog_title">AI 联想使用统计</string>
