@@ -61,11 +61,12 @@ style:
   # 否则上下会被裁掉（文字不缩放，放不下就是溢出/裁切）。
   # 密度 3.0 下：32dp = 96px，恰好包住 18sp（约 78px）并留出余量。
   # ★ 2026-11-29 修「选词有时不上屏」：候选栏容器高 = candidate_view_height + comment_height，
-  #   但候选项（CandidateItemUi）只按 candidate_view_height 高，顶部对齐 →
-  #   容器底部那段 comment 空白区不响应点击，事件冒泡到下层键盘（表现为点了候选却打出一个字母）。
-  #   把 comment_height 归零、差额并进 candidate_view_height，总高不变但整块都可点。
-  candidate_view_height: 44
-  comment_height: 0
+  #   但候选项（CandidateItemUi）只按 candidate_view_height 高，容器底部那段 comment 空白区
+  #   不响应点击，事件冒泡到下层键盘（表现为点了候选却打出一个字母）。
+  #   修法在 CandidateItemUi：root 用 minimumHeight 撑到 effectiveCandidateBarHeight 当触摸区，
+  #   content 仍按 candidate_view_height 画高亮块。所以这里保持原视觉 32 + 12，别再合并。
+  candidate_view_height: 32
+  comment_height: 12
   preview_height: 60
   preview_offset: -12
 
