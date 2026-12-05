@@ -76,56 +76,61 @@ patch:
       - pinyin:/key_correction        # dagn=>dang、hoa=>hao、zho=>zhong|zhou 等常见手滑
       # 补回方案本体 mydomain.schema.yaml 的 lv => lü（custom 的 algebra 是整体替换，
       # 不补这条 lv 就永远打不出「绿/女」）
-      - derive/^([nl])v$/$1ü/
-      # ---- 邻键误触纠正（首字母，键盘上同一排相邻键互换）----
-      # 原理：derive 出的拼式若凑不成合法音节就不会命中任何词条，
-      # 所以这些规则只会「多给一条路」，不会污染正常候选。
-      - derive/^q/w/
-      - derive/^w/q/
-      - derive/^w/e/
-      - derive/^e/w/
-      - derive/^e/r/
-      - derive/^r/e/
-      - derive/^r/t/
-      - derive/^t/r/
-      - derive/^t/y/
-      - derive/^y/t/
-      - derive/^y/u/
-      - derive/^u/y/
-      - derive/^u/i/
-      - derive/^i/u/
-      - derive/^i/o/
-      - derive/^o/i/
-      - derive/^o/p/
-      - derive/^p/o/
-      - derive/^a/s/
-      - derive/^s/a/
-      - derive/^s/d/
-      - derive/^d/s/
-      - derive/^d/f/
-      - derive/^f/d/
-      - derive/^f/g/
-      - derive/^g/f/
-      - derive/^g/h/
-      - derive/^h/g/
-      - derive/^h/j/
-      - derive/^j/h/
-      - derive/^j/k/
-      - derive/^k/j/
-      - derive/^k/l/
-      - derive/^l/k/
-      - derive/^z/x/
-      - derive/^x/z/
-      - derive/^x/c/
-      - derive/^c/x/
-      - derive/^c/v/
-      - derive/^v/c/
-      - derive/^v/b/
-      - derive/^b/v/
-      - derive/^b/n/
-      - derive/^n/b/
-      - derive/^n/m/
-      - derive/^m/n/
+      # ⚠ 字面规则不能直接写进 __patch 列表：librime 把列表里的字符串一律当引用
+      # （config_compiler.cc ParsePatch/CreateReference），写 "- derive/..." 会被解析成
+      # mydomain.custom:/derive/... 引用，节点不存在 → 整份补丁被丢弃、编译静默回退到无补丁。
+      # 正确写法：包成 map 用 __append 追加（与引用同为 kPatch 优先级，按源码顺序应用）。
+      - __append:
+          - derive/^([nl])v$/$1ü/
+          # ---- 邻键误触纠正（首字母，键盘上同一排相邻键互换）----
+          # 原理：derive 出的拼式若凑不成合法音节就不会命中任何词条，
+          # 所以这些规则只会「多给一条路」，不会污染正常候选。
+          - derive/^q/w/
+          - derive/^w/q/
+          - derive/^w/e/
+          - derive/^e/w/
+          - derive/^e/r/
+          - derive/^r/e/
+          - derive/^r/t/
+          - derive/^t/r/
+          - derive/^t/y/
+          - derive/^y/t/
+          - derive/^y/u/
+          - derive/^u/y/
+          - derive/^u/i/
+          - derive/^i/u/
+          - derive/^i/o/
+          - derive/^o/i/
+          - derive/^o/p/
+          - derive/^p/o/
+          - derive/^a/s/
+          - derive/^s/a/
+          - derive/^s/d/
+          - derive/^d/s/
+          - derive/^d/f/
+          - derive/^f/d/
+          - derive/^f/g/
+          - derive/^g/f/
+          - derive/^g/h/
+          - derive/^h/g/
+          - derive/^h/j/
+          - derive/^j/h/
+          - derive/^j/k/
+          - derive/^k/j/
+          - derive/^k/l/
+          - derive/^l/k/
+          - derive/^z/x/
+          - derive/^x/z/
+          - derive/^x/c/
+          - derive/^c/x/
+          - derive/^c/v/
+          - derive/^v/c/
+          - derive/^v/b/
+          - derive/^b/v/
+          - derive/^b/n/
+          - derive/^n/b/
+          - derive/^n/m/
+          - derive/^m/n/
       # 注意：这里不加 pinyin:/abbreviation —— 拉丁编码词条（Clash/Nginx/
       # gmail.com 等）会借首字母命中，把正常拼音候选顶掉；简拼由方案里
       # 专职的 mydomain_abbrev 翻译器承担（bt → 崩铁）。
@@ -136,7 +141,10 @@ patch:
   # 只有精确的 gh / ds 简拼别名能命中。
   # table_translator 按编码字面做前缀匹配，正好补这个缺口；
   # initial_quality 压到 0.2 让它只做兜底，不抢拼音候选的位置。
-  "engine/translators/+": table_translator@mydomain_latin
+  # ⚠ "/+" 是把值追加进列表：值必须是列表，写成标量会报
+  # "trying to append string to non scalar" 并让整份补丁失败。
+  "engine/translators/+":
+    - table_translator@mydomain_latin
   mydomain_latin:
     dictionary: mydomain
     enable_completion: true

@@ -203,6 +203,9 @@ recognizer:
 simplifier:
   option_name: zh_simp
 
-# 应用用户侧补丁（升级不丢）
-__patch:
-  - mydomain.custom:/patch?
+# 用户侧补丁不要在这里手写根级 __patch：
+# ① auto_patch_config_plugin.cc:27-29 —— 根节点已有显式 __patch 时插件直接 return，
+#    官方的 mydomain.custom:/patch? 自动引用就不再发生；
+# ② 手写那条在编译期解析不到（无对应 auto-patch 日志、无 loading config file 行），
+#    结果补丁永远不生效、编译静默回退到无补丁版本。
+# 正确做法：这里什么都不写，让 auto-patch 插件自动追加 mydomain.custom:/patch?。

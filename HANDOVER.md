@@ -1791,3 +1791,232 @@ Kotlin 侧的 `Timber.i` 要用 `adb logcat -d | Select-String 'AI predict'` 抓
 - **uu 远程的按键被替换为换行**：本机无 uu 远程 App（`pm list packages -3` 里没有），
   跑在用户自己的设备上，无法从这边改。
 - AI 联想端到端验证（网关三项配置已填，尚未测出 AI 候选）。
+
+---
+
+## 0.14 2026-11-29 第十五轮（数字键上屏 / 回车发送 / AI 联想主备，v0.1.32～v0.1.34）
+
+### 一句话现状
+
+三个 release 依次发出：**v0.1.32 数字键无候选时直接上屏**、**v0.1.33 回车键可强制发真实 Enter**、
+**v0.1.34 AI 联想主备双接口 + 30 分钟冷却**。三者都是当天改完当天发版，但都**没有留下 MuMu 复测记录**（见「还没做的」）。
+
+### 一、v0.1.32 数字键在无候选时不上屏
+
+**根因**：Rime 不消费数字键时，原代码把 `KEYCODE_n` 原样转发给目标应用；部分应用（MuMu 桌面搜索框实测）整个吞掉，
+表现为按数字既不上屏也没反应。有候选时走不到这里——selector 已经把数字当选词消费掉了。
+
+**修法**：`app/src/main/java/com/osfans/trime/ime/core/TrimeInputMethodService.kt:313-317`，
+先取 `it.value.value` 判 `'0'..'9'` 且无 alt/ctrl/meta 修饰，是则 `commitText(digit)`，
+否则保留原 `sendDownUpKeyEvent` 路径。走 commitText 后数字顺带进入字数统计与英文缓冲。
+
+### 二、v0.1.33 回车键直接发送真实 Enter
+
+**场景**：uu 远程等远程桌面/串流应用不实现 `onEditorAction`，派发 IME 动作只会静默失败——键面有反应、远端收不到。
+
+**改动**：
+
+- `app/src/main/java/com/osfans/trime/data/prefs/AppPrefs.kt:161` 新增 `RETURN_KEY_AS_ENTER = "return_key_as_enter"`，
+  `:411` 注册开关 `returnKeyAsEnter`（默认关）。
+- `app/src/main/java/com/osfans/trime/ime/core/TrimeInputMethodService.kt:433-436`
+  `handleReturnKey()` 开头优先判该开关 → `sendDownUpKeyEvents(KeyEvent.KEYCODE_ENTER)`。
+- `app/src/main/java/com/osfans/trime/ime/broadcast/EnterKeyDisplayDelegate.kt:42-43`
+  同一开关下键面固定显示 `theme.generalStyle.enterLabel.default`（换行），否则会出现「键面写发送、按下去只插换行」。
+
+**教训**：键面的显示条件与按键行为条件必须同源，否则键面会骗人。
+
+### 三、v0.1.34 AI 联想主备双接口
+
+**配置项**（`app/src/main/java/com/osfans/trime/ai/AiPredictionPrefs.kt:32-37`）：
+`endpoint2` / `model2` / `apiKey2` 三项，任一为空即视为未配置备用接口；`apiKey2` 留空复用主 Key。
+`failoverUntil`（`:107`）是内部状态（`long`，不进设置页）。
+
+**切换逻辑**（`app/src/main/java/com/osfans/trime/ai/AiPredictionController.kt:148` `requestWithFallback`）：
+
+- 冷却期内（`now < failoverUntil`）直接走备用接口；
+- 否则先请求主接口；抛异常（`CancellationException` 除外）且有备用接口时，**立刻**用备用接口把当前请求重发一次，
+  并把 `failoverUntil` 置为 `now + FAILOVER_COOLDOWN_MS`；
+- 冷却到期**不主动探测**，下一次真实请求才重试主接口，成功即静默回主、失败重新计时；
+- `FAILOVER_COOLDOWN_MS = 30 * 60 * 1000L`（`:33`）。
+
+**允许只配备用**：`apiKey` 与 `apiKey2` 都为空才跳过请求（`:72-73` 与 `:90`）。
+
+**设置页**：`AiPredictionSettingsFragment.kt` 加三个输入项，字符串「备用接口地址 / 备用模型 / 备用 API Key」
+（zh-rCN、zh-rTW、en 三套同步）。
+
+**发布**：v0.1.34 release id `462255636`，资产 `trime-arm64-v8a-release.apk`（21,890,222 B，state=uploaded）。
+
+### 四、还没做的
+
+- **本轮三项都没有 MuMu 复测记录**：0.13 的验证清单只到句号键与单字权重；数字键、回车开关、AI 主备链路发版后未再上机。
+- AI 联想主备的端到端链路（主接口挂 → 切备用 → 30 分钟后回主）未测；网关配置已填但未测出候选。
+- 句号键的用户现象在真机与 MuMu 都未复现，修复属预防性（承接 0.13 第二节）。
+
+---
+
+## 0.15 2026-12-05 第十六轮（MuMu 实测 v0.1.32～v0.1.34）
+
+### 一句话现状
+
+三项改动已在 MuMu（x86_64 release 包）上机复测：**数字键、回车开关两项有完整 A/B 证据；AI 主备的网络链路端到端跑通**（主接口失败 → 备用接口收到请求 → 冷却期内不再撞主接口），但**联想候选没有在候选栏里观察到**（见第四节）。
+
+### 一、环境与操作方法（下次照做）
+
+- **起模拟器**：`& 'D:\游戏\MuMuPlayer\nx_main\MuMuManager.exe' control -v 0 launch` → 等 8 秒 → `adb connect 127.0.0.1:16384`。
+- **构建**：`$env:JAVA_HOME='C:\Program Files\Eclipse Adoptium\jdk-17.0.17.10-hotspot'; $env:BUILD_ABI='x86_64'; .\gradlew.bat :app:assembleRelease`（3 分钟）→ 产物 `app\build\outputs\apk\release\trime-x86_64-release.apk`（21,969,317 B）。自检 zip 条目 **516**（`AndroidManifest.xml`/`resources.arsc` 都在）。
+- **⚠ MuMu 每个 app 一个 display**：`am start` 之后 app 会被放到新 display（本轮实测 9→15→18→20→23→25→26→27），**每启动一次都要重新配对**：
+  `adb shell "dumpsys window displays | grep -E 'Display: mDisplayId=|mFocusedApp='"`。
+  **IME 窗口永远在 display 0**，所以操作 app 用 `input -d <appDisplay> tap`、点键盘用 `input -d 0 tap`。
+  `screencap` 只能截 display 0（`screencap -d N` 报 `Status: -2`），截到的画面永远是「桌面 + 键盘」；app 里的输入框内容只能靠 `uiautomator dump` 读，**而且 `uiautomator` 在本机会 SIGSEGV（`Fatal signal 11 ... Cmdline: uiautomator`），dump 失败就退回固定坐标点击**。
+- **⚠ `am force-stop` 会把默认输入法重置成搜狗**，重启 app 后必须再 `ime set com.osfans.trime/.ime.core.TrimeInputMethodService`，否则 `dumpsys input_method` 里 `mCurId` 还是 `com.sohu.inputmethod.sogou.chuizi/...SogouIME`。
+- **改 prefs**（设备上 `/data/data/com.osfans.trime/shared_prefs/com.osfans.trime_preferences.xml`）：**先 force-stop 再 pull**，改完 push 到 `/data/local/tmp` 再 `cat > 目标`（保留 SELinux 上下文）。字符串项是 `<string name="键">值</string>`，**没有 `value=` 属性**；long/boolean 项才是 `value="…"`。app 启动时会重写这个文件（写 pid），**边跑边改会被覆盖**。
+- **测试输入框**：`monkey -p com.osfans.trime -c android.intent.category.LAUNCHER 1` → 工具栏「测试输入」(772,56) → EditText 点 (450,1524)。EditorInfo：`inputType=0x1`、`imeOptions=0x6`（IME_ACTION_DONE）。
+
+### 二、键盘坐标（900x1600 / density 320，display 0）
+
+- **主键盘没有独立数字行**：Q..P 键顶的 1..0 是 `label_symbol` 角标（`assets/shared/trime.yaml:354-439`），数字只能 `swipe_up` 或在 123 面板点。
+- 候选栏 y≈1012–1100；QWERTY 中心 **y=1175**、ASDF **y=1300**、ZXCV **y=1425**、底栏 **y=1545**；列 `x=45+90k`。
+  `q45 w130 e220 r310 t400 y490 u580 i675 o765 p855`；`a95 s185 d275 f365 g455 h545 j635 k725 l815`；`shift75 z170 x255 c345 v435 b525 n615 m705 ⌫825`；`符50 123145 ，245 空格400 。590 中690 换行/完成820`。
+- **123 面板**：`1(225,1160) 2(405,1160) 3(585,1160) / 4(225,1285) 5(405,1285) 6(585,1285) / 7(225,1410) 8(405,1410) 9(585,1410)`，`0(405,1535)`，`⌫(800,1410)`，底行 `返回48 符205 空格580 换行795`（y≈1535）。
+- 第一候选点 **(60,1055)** 即可上屏；**不要点候选栏空白处**（会落到底层桌面把键盘收起）。
+
+### 三、三项实测结果
+
+**v0.1.32 数字键（通过）**
+- 无候选时点 123 面板数字 → EditText 文本直接变成 `12`（后来又误点出 `12-93`），说明走 `commitText` 而不是转发 KEYCODE。
+- 有候选时对 `q` 上滑（`input -d 0 swipe 45 1175 45 1120 150`）→ 首选词上屏（文本变 `龙`）、候选栏清空，说明 Rime 有候选时会消费数字键，两条路径互斥。
+
+**v0.1.33 回车开关（通过，A/B 对照）**
+
+| `return_key_as_enter` | 回车键面 | 按下后 |
+|---|---|---|
+| true | **换行** | `mInputShown=true`（发真实 KEYCODE_ENTER，键盘不收起）；组合段被 EditText 定格成字面文本（文本变 `龙no`） |
+| false | **完成**（取自 IME_ACTION_DONE） | `performEditorAction(DONE)` → `mInputShown=false`（键盘收起） |
+
+即「键面显示条件与行为条件同源」在设备上成立。**「发送」分支仍无端到端证据**：MuMu 上唯一能输入中文的第三方 app 是 `com.local.fakemsg`，它的输入框不可编辑（界面原文「对方消息为模拟，暂不支持回复」），没有声明 IME_ACTION_SEND 的输入框可用。
+
+**v0.1.34 AI 主备（网络链路通过）**
+
+做法：本机起一个 mock OpenAI 接口（`D:\ai\work\_mumu_verify\mock_ai.py`，监听 `0.0.0.0:18099`，任何 POST 都回 `{"choices":[{"message":{"content":"[\"备用一\",\"备用二\"]"}}]}`），设备通过 **`10.0.2.2`**（MuMu NAT 里的宿主网关，`ping` 通、`nc` 能连）访问。prefs 改成：`endpoint=http://10.255.255.1/v1`（必然超时）、`endpoint2=http://10.0.2.2:18099/v1`、`model2=mock-model`、`api_key2=k2`、`failover_until=0`，然后上屏 2 字以上的词（单字不触发，见 `AiPredictionController.kt:61`）。
+
+1. **主接口失败 → 立刻切备用**：logcat `W [DefaultDispatcher-worker-4]: java.net.SocketTimeoutException: failed to connect to /10.255.255.1 (port 80) ... after 1000ms` + `W ... AI prediction request failed`；同一时刻 mock 收到 `POST /v1`、`AUTH=Bearer k2`、`{"model":"mock-model", ...}` —— **证明重发用的是备用接口的地址/模型/Key**，同时 `failover_until` 被写成 `now + 30min`。
+2. **冷却期内直接走备用、不再撞主接口**：在 `failover_until` 未到期时再上屏一个词，mock 再收到一条请求，而 logcat **没有任何 SocketTimeoutException / AI prediction 报错** —— 主接口这次根本没被请求，走的是 `:152-153` 的 `primary in cooldown, using fallback` 分支。
+3. 证据文件：`D:\ai\work\_mumu_verify\mock_hits_evidence.log`（3 条：1 条本机自测 + 2 条设备请求）、`ai4.png`（上屏瞬间整屏）、`ai4_bar.png`。
+
+### 四、还没做的 / 本次没观察到的
+
+- **AI 联想候选没有出现在候选栏**：mock 返回了 `备用一/备用二`，网络与 publish 调用都成功（无 `AI prediction publish failed` 警告），但上屏后候选栏只有 `…`，重打同一个拼音也看不到联想词。`Rime.publishAiPrediction` → `ai_predict_translator` 这一段在真机/MuMu 上**仍未观测到可见候选**，需要单独查（怀疑 native `ai_prediction` 开关或 segment 顶替条件，见本文 §AI 联想「三个根因」）。
+- 「发送」分支（IME_ACTION_SEND）仍只有代码依据，没有端到端证据。
+- 三项都只在 **MuMu x86_64 release** 上测过；arm64 真机（EAT0220316001355）未复测。
+- 本轮验证后设备 prefs 已还原成 `endpoint=http://a/v1`、`endpoint2=http://b/v1`、`model2=t`、`api_key2=`、`failover_until=0`。
+
+
+---
+
+## 0.16 2026-12-05 第十七轮（修「AI 联想候选不显示」＝用户补丁从未生效）
+
+### 一句话现状
+
+用户侧补丁 `mydomain.custom.yaml` 从**落地那天起就没生效过**（模糊音、邻键纠正、拉丁前缀 translator、本地联想、AI 联想全在补丁里）。三处语法/引用错误修掉后，MuMu 上 AI 联想候选 **`备用一/备用二` 真的出现在候选栏并成功上屏**（EditText 变成 `我们备用一`），关闭开关后不再出现——闭环。
+
+### 一、根因三连（都在「补丁怎么被应用」这一层，不在 Kotlin/native 代码里）
+
+**1. 方案根节点手写了 `__patch`，把官方自动补丁顶掉了**
+
+`mydomain.schema.yaml` 结尾原本是：
+
+```yaml
+# 应用用户侧补丁（升级不丢）
+__patch:
+  - mydomain.custom:/patch?
+```
+
+`app/src/main/jni/librime/src/rime/config/auto_patch_config_plugin.cc:19-36` 的 `ReviewCompileOutput` 逻辑是：
+```cpp
+if (boost::ends_with(resource->resource_id, ".custom")) return true;
+auto root_deps = compiler->GetDependencies(resource->resource_id + ":");
+if (!root_deps.empty() && root_deps.back()->priority() >= kPatch) return true;   // 已有显式 __patch 就跳过
+auto patch_resource_id = remove_suffix(resource->resource_id, ".schema") + ".custom";
+```
+→ 根节点有显式 `__patch` 时插件直接 return，自动追加 `mydomain.custom:/patch?` 的动作**根本不发生**；而手写那条在编译期解析不到，被静默丢弃。日志里 `symbols / default / pinyin / punctuation / key_bindings / grammar` 都有 `auto-patch X:/__patch: X.custom:/patch?` 行，**唯独没有 mydomain 的**，也没有 `loading config file .../mydomain.custom.yaml`。
+
+**修法**：删掉根 `__patch` 块，只留注释说明。删后日志立刻出现
+`I/rime.trime: auto-patch mydomain.schema:/__patch: mydomain.custom:/patch?`。
+
+**2. `__patch` 列表里混进了字面规则 → 被当成引用 → 整份补丁丢弃**
+
+`mydomain.custom.yaml` 的 `speller/algebra.__patch:` 先列引用（`pinyin:/zh_z_bufen` 等，合法），随后直接跟了 47 条字面规则 `- derive/^([nl])v$/$1ü/`。librime 的规则是**列表里的字符串一律当引用**：
+
+- `src/rime/config/config_compiler.cc:453-466` `ParseList` + `:472-486` `ParsePatch`：只有 map 才是 `PatchLiteral`，字符串是 `PatchReference`；
+- `config_compiler.cc:279-293` `CreateReference`：字符串里没有 `:` 时整串被当作「当前资源内的路径」→ 于是变成对 `mydomain.custom:/derive/^([nl])v$/$1ü/` 的引用。
+
+设备日志铁证：
+```
+W/rime.trime: inaccessible node: mydomain.custom:/derive/^([nl])v$
+E/rime.trime: unresolved dependency: Patch(mydomain.custom:derive/^([nl])v$/$1ü/)
+E/rime.trime: unresolved dependency: PendingChild(mydomain.custom:/patch/spel...
+```
+一条引用解析失败 → **整份 patch 被放弃**。
+
+**修法**：把 47 条包成 `- __append:` 下的列表（`config_compiler_impl.h:65-72`：`PatchLiteral` 与 `PatchReference` 同为 `kPatch` 优先级，按源码顺序应用）。修后日志变成 `I resolved: Patch(<literal>)` + `I resolved: PendingChild(mydomain.custom:/patch/speller/algebra)`。
+
+**3. `engine/translators/+:` 写成了标量 → append 到列表失败**
+
+```yaml
+"engine/translators/+": table_translator@mydomain_latin   # ✗ 标量
+```
+`config_compiler.cc:148-170` 定义 `ADD_SUFFIX_OPERATOR = "/+"`、`IsAppending(key) = (key == "__append" || ends_with("/+"))`；`:178-206` `EditNode` 对 appending 先试 `AppendToString`、再试 `AppendToList`。目标是列表、值是标量 → 两个都失败：
+```
+E/rime.trime: trying to append string to non scalar
+E/rime.trime: error applying patch to engine/translators/+
+```
+→ 整份补丁仍然失败。
+
+**修法**：值写成列表
+```yaml
+"engine/translators/+":
+  - table_translator@mydomain_latin
+```
+
+### 二、权威源在 `app/data/rime/myvocab/`，不是 assets
+
+`app/src/main/assets/shared/mydomain.{schema,custom}.yaml` 是**构建镜像**：gradle 每次 assemble 从 `app/data/rime/myvocab/` 拷回去（我第一次直接改 assets，19:04 被构建还原、git 干净）。改这两个文件只改 myvocab 那两份，assemble 后镜像自动同步（custom 7293→8116 B，schema 9322→9761 B）。
+
+### 三、修好后的证据（MuMu 127.0.0.1:16384，x86_64 release）
+
+**编译产物**：`/sdcard/Android/data/com.osfans.trime/files/rime/build/mydomain.schema.yaml`
+`41230 B（无补丁）→ 43633 B`，且：
+
+| 检查点 | 之前 | 之后 |
+|---|---|---|
+| switches | 4 个（ascii_mode / ascii_punct / full_shape / zh_simp） | 6 个，末尾 `:533` 起 `prediction`（reset 1）、`ai_prediction`（reset 0，states「关闭 AI 联想/开启 AI 联想」） |
+| `ai_predictor:` | 无 | `:16` |
+| processors | 无 | `:39 - ai_predictor` |
+| translators | 无 | `:55 - predict_translator`、`:56 - ai_predict_translator` |
+| `page_size` | 5 | 8（`:100`） |
+| `speller.algebra` | 只有内置 | 75 条 `derive`（含 47 条邻键纠正） |
+| `translator.dictionary` | — | `mydomain` |
+
+部署日志：`finished updating schemas: 4 success, 0 failure`、`3 tasks ran: 3 success, 0 failure`，`mydomain.prism.bin`/`.table.bin`/`.reverse.bin` 均生成。
+
+**AI 联想端到端（本轮首次看到候选）**：mock 仍用 `D:\ai\work\_mumu_verify\mock_ai.py`（0.0.0.0:18099，回 `["备用一","备用二"]`），设备 prefs 改成 `endpoint=http://10.255.255.1/v1`（必然超时）、`endpoint2=http://10.0.2.2:18099/v1`、`model2=mock-model`、`api_key2=k2`、`failover_until=0`。
+
+1. 输入 `women` → 候选栏 9 个候选（`我们 我盟 我 握 窝 卧 沃 喔 倭`，page_size=8 生效）→ 点首选上屏 `我们`；
+2. logcat：`W [DefaultDispatcher-worker-3]: AI predict: primary failed, falling back for 1800000ms` + `java.net.SocketTimeoutException: failed to connect to /10.255.255.1 (port 80)`；
+3. mock 收到 `POST /v1`、`AUTH=Bearer k2`、`{"model":"mock-model",...}`（备用配置）；
+4. **候选栏出现 `备用一` `备用二`**（截图 `D:\ai\work\_mumu_verify\ai_b_bar.png`），点第一个 → EditText 文本变 **`我们备用一`**（`ui8.xml`）—— 这就是 0.15 里「没观察到的候选」。
+5. **A/B 反证**：把 `ai_prediction/enabled` 改 false 重启后同样输入上屏，候选栏只有 `…`（`off3_bar.png`），mock 请求数不增加（5→5）—— 说明候选确实来自 AI 链路、且开关能关掉。
+
+### 四、MuMu 操作补充（本轮踩到的）
+
+- **display id 每次启动都变**（本轮 39/40/41/42）。配对写法要按行顺序解析：`dumpsys activity activities` 里 `Display #N` 行之后紧跟的 `topResumedActivity=` 才是该屏；用 `grep -A2`/`-B2` 会跨屏取错（本轮曾因此把 tap 打到别的 display，键盘没起来、白测一轮）。
+- 重装/首启仍进 `SetupActivity`：跳过 (450,1552) → 弹窗确认 `好的，谢谢` 中心 **(727,848)**。
+- 部署触发＝删掉 `files/rime/build` 后启动 app，**约 2 分钟**；`finished updating schemas` 出现在日志里才算完。
+- `adb shell cat /sdcard/... > 本地文件` 在 PowerShell 里写的是 **UTF-16**（本轮快照 `built_mydomain.yaml` 70150 B ≈ 35075 字符），读它要 `Get-Content -Encoding UTF8`，别拿字节数跟设备 `ls -l` 比。
+- `run_code` 自身的程序超时默认 120 s，等部署必须给 `run_code` 传 `timeoutMs`。
+
+### 五、还没做的
+
+- 只在 **MuMu x86_64 release** 上验证；arm64 真机（EAT0220316001355）未复测。
+- 升级路径未实测：已装旧版的机器，shared 里的旧 yaml 靠 `DataManager.sync()` 的 `DataDiff.diff(oldChecksums, newChecksums)`（`data/base/DataManager.kt:169-194`，比对的是 APK 资源校验和）覆盖；理论上升级后 shared 会被更新、build 因 mtime 变化重部署，但没在旧版→新版升级场景里跑过。
+- 设备 prefs 已还原成 `endpoint=http://a/v1`、`endpoint2=http://b/v1`、`model2=t`、`api_key2=`、`failover_until=0`；mock 进程已 kill；shared 下实验用的 `zztest.{schema,custom}.yaml` 已删。
