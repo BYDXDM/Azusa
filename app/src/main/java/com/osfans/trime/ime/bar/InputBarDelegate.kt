@@ -62,9 +62,6 @@ import splitties.views.dsl.core.matchParent
 import java.util.concurrent.Executor
 import kotlin.coroutines.resume
 
-/** 同一条剪贴内容最多抢占候选栏的次数。 */
-private const val MAX_CLIPBOARD_SUGGESTION_SHOWS = 2
-
 class InputBarDelegate(override val di: DI) :
     DIAware,
     InputBroadcastReceiver {
@@ -117,7 +114,7 @@ class InputBarDelegate(override val di: DI) :
     }
 
     /**
-     * 同一条剪贴内容只在前 [MAX_CLIPBOARD_SUGGESTION_SHOWS] 次弹出键盘时占候选栏。
+     * 同一条剪贴内容只在前 [ClipboardHelper.SUGGESTION_SHOW_LIMIT] 次弹出键盘时占候选栏。
      *
      * 输入法每次被调起都会重新读一次剪贴板，不设上限的话每打一次字都要先看到一条
      * 「粘贴上一条剪贴板」，看起来像输入法卡在剪贴板上。换了内容才重新计数。
@@ -127,7 +124,7 @@ class InputBarDelegate(override val di: DI) :
             lastClipboardText = text
             clipboardSuggestionShows = 0
         }
-        if (clipboardSuggestionShows >= MAX_CLIPBOARD_SUGGESTION_SHOWS) return false
+        if (clipboardSuggestionShows >= ClipboardHelper.SUGGESTION_SHOW_LIMIT) return false
         clipboardSuggestionShows++
         return true
     }

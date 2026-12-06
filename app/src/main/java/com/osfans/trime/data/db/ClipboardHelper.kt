@@ -99,9 +99,33 @@ object ClipboardHelper :
 
     var lastBean: DatabaseBean? = null
 
+    /**
+     * 通知监听器「有新剪贴内容」，并受 [SUGGESTION_SHOW_LIMIT] 限制：
+     * 同一条内容最多通知两次，换内容才重新计数。计数放在这个单例里而不是 UI 层，
+     * 因为 InputBarDelegate 随输入会话重建，它自己的计数每次弹出键盘都会归零。
+     */
     private fun updateLastBean(bean: DatabaseBean) {
         lastBean = bean
+        if (!takeSuggestionSlot(bean.text)) {
+            Timber.d("updateLastBean: suggestion limit reached for %s", bean.text?.take(20))
+            return
+        }
         onUpdateListeners.forEach { it.onUpdate(bean) }
+    }
+
+    private var suggestionText: String? = null
+    private var suggestionShows = 0
+
+    private fun takeSuggestionSlot(text: String?): Boolean {
+        val content = text.orEmpty()
+        if (content != suggestionText) {
+            suggestionText = content
+            suggestionShows = 0
+        }
+        if (suggestionShows >= SUGGESTION_SHOW_LIMIT) return false
+        suggestionShows++
+        Timber.d("takeSuggestionSlot: %d/%d for %s", suggestionShows, SUGGESTION_SHOW_LIMIT, content.take(20))
+        return true
     }
 
     fun init(context: Context) {
@@ -177,8 +201,12 @@ object ClipboardHelper :
         ingest(clip)
     }
 
-    /** 键盘这一次弹出期间已经处理过的剪贴板内容，避免切换输入框时反复弹提示 */
+    /** 同一条剪贴内容最多在多少次「键盘弹出」时把建议条送到候选栏。 */
+    const val SUGGESTION_SHOW_LIMIT = 2
+
+    /** 键盘已经为这条剪贴内容补读过几次（换了内容就清零）。 */
     private var lastSyncedText: String? = null
+    private var syncedShows = 0
 
     /**
      * 读系统剪贴板的实时内容。
@@ -201,7 +229,8 @@ object ClipboardHelper :
      * 再切回来打开键盘：那时建议条早已按默认 20s 超时消失；若复制时输入法进程还没起来，
      * 监听器压根不存在，回调直接丢掉。此刻本输入法已获得焦点，读剪贴板一定合法，补录一次即可。
      *
-     * 与「收起键盘时的内容」一致就不做任何事，因此不会每次弹键盘都重复提示。
+     * 同一条内容只在前 [SUGGESTION_SHOW_LIMIT] 次弹出键盘时补读，之后不再提示：
+     * 每次弹键盘都提示一遍会让人以为输入法卡在剪贴板上。
      */
     fun syncOnKeyboardShown() {
         if (!enabledPref.getValue()) {
@@ -218,12 +247,16 @@ object ClipboardHelper :
             Timber.d("syncOnKeyboardShown: clip has no text")
             return
         }
-        if (text == lastSyncedText) {
-            Timber.d("syncOnKeyboardShown: same as last synced, skip")
+        Timber.d("syncOnKeyboardShown: text=%s syncedShows=%d lastSynced=%s", text.take(20), syncedShows, lastSyncedText?.take(20))
+        if (text != lastSyncedText) {
+            lastSyncedText = text
+            syncedShows = 0
+        } else if (syncedShows >= SUGGESTION_SHOW_LIMIT) {
+            Timber.d("syncOnKeyboardShown: shown %d times, skip", syncedShows)
             return
         }
-        lastSyncedText = text
-        Timber.d("syncOnKeyboardShown: ingest %s", text.take(48))
+        syncedShows++
+        Timber.d("syncOnKeyboardShown: ingest (%d/%d) %s", syncedShows, SUGGESTION_SHOW_LIMIT, text.take(48))
         ingest(clip)
     }
 
