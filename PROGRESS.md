@@ -341,3 +341,28 @@ CI 用 `BUILD_ABI: arm64-v8a` 只出真机 ABI，见 `.github/workflows/build-fo
 - 出包：`:app:assembleRelease -PbuildABI=arm64-v8a` → `app/build/outputs/apk/release/trime-arm64-v8a-release.apk`（22,451,049 B）。
 - 未做：真机/模拟器上的肉眼验证。两个模拟器（MuMu API35、AOSP API31）都装得上、窗口也在，但 MainActivity 收不到任何 tap
   （向导页、DocumentsUI 能点，只有我们的主界面不响应），故本项以单测为证。
+
+## 7. 上游 127 提交合并（F 本，2026-12-06）
+- 拓扑：`integration/upstream2` 从 wt-merge 的 7f50014a 起（该提交已把上游 develop=93cd488f 的 127 个提交合完、71 处冲突裁完），
+  再 `git merge --no-ff develop` 把五本 + 剪贴板限次合进来 → 13 个冲突文件 / 17 个 hunk，全部解完，合并提交 962f8359。
+- 关键裁决：
+  - `KeyboardPage` 的上游重构（`ime/page/` 取代 `ime/candidates/unrolled/window/`）照收，只把本地 fork 的
+    `asciiModeWrittenOnAttach`（只吞掉与回写值相同的那条 `ascii_mode`）与 `LinkedHashMap` 版 `cachedKeyboards` 保留。
+  - `Keyboard.kt` 取上游版（`theme.style.*` 主题 API），再把 fork 的 `cycleShiftState()`（Shift 三态循环）与可滚动面板
+    （`pinnedTop` / `pinnedHeight` / `scrollable` / `VIEWPORT_ROWS = 5`）端口进去；上游文件尾部的 `resolvePositive`
+    等私有副本删掉，统一用 `KeyboardResolve.kt` 的 internal 版本（否则 Overload resolution ambiguity）。
+  - `RimeDaemon`：上游新增的 `stopRime()` 必须留（`TrimeApplication.kt:69` 在调），`restartRime(fullCheck)` 与 `restartId` 按 E 本结论继续删除。
+  - `GeneralStyle` 只加回 `adaptiveKeyContrast` 字段与 `KNOWN_KEYS` 里的键（上游已改序列化，不再手写 decode）。
+  - `ColorManager`：上游的位图缓存体系（`LruCache` / `loadBitmap` / `decodeScaledBitmap` / `calculateSampleSize`）全收，
+    其后接回 A 本的 `keyboardBackgroundThumbnail()` / `keyboardBackgroundImageValue()` / `decodeThumbnail()`。
+  - `ClipboardSuggestionLimiter` 随上游目录调整从 `data/db/` 移到 `data/clip/`，包名与单测同步改。
+- 环境侧两处坑（都不是代码问题）：
+  1. 主仓 `app/boost-1.92.0.tar.xz` 是一份 27,213,662 B 的**半截下载**，CMake 见文件存在就跳过下载、直接解压 → configure 失败。
+     已换成完整包（107,878,596 B，SHA256 9BED76128D4E46755DBE818487788C6FCEB6F72B378F4DAA49B7E1E600D9088D，与 `Boost.cmake` 的 EXPECTED_HASH 一致），
+     并删掉 `app/src/main/jni/boost`（那是 1.89 的旧解压结果）让它重新解 1.92。
+  2. Gradle wrapper 随上游升到 9.8.2（`D:\Android\gradle-home` 里已有该发行版）。
+- 验收（主仓 `D:\ai\work\trime-build` @ 962f8359 实跑）：
+  `.\gradlew.bat --no-daemon :app:assembleDebug :app:testDebugUnitTest -PbuildABI=arm64-v8a` → BUILD SUCCESSFUL in 3m 10s；
+  test-results files=51 tests=539 failures=0 errors=0 skipped=0；APK `trime-arm64-v8a-debug.apk` 34,513,661 B。
+- 遗留：`ime/core/EditorEnterAction.kt` 目前只有自己的单测在引用，生产代码（`EnterKeyDisplayDelegate.labelFrom` 与
+  `TrimeInputMethodService.handleReturnKey`）仍各写一份等价逻辑——三处判定必须同步，属已知的重复点。
