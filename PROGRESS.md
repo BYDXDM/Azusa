@@ -327,3 +327,17 @@ CI 用 `BUILD_ABI: arm64-v8a` 只出真机 ABI，见 `.github/workflows/build-fo
 - [ ] 真机：正常上屏 / 中途松手停 / 拒绝权限后键盘可用
 - [ ] logcat 释放证据（onEndOfSpeech 之后无残留录音会话）
 - [ ] commit 到 feat/voice
+
+## 6. 剪贴板建议条：同一条内容只弹两次（2026-12-06）
+- 需求：输入栏上方仍要有快捷粘贴，但**同一条剪贴内容最多出现两次**，不再每次点输入框都弹。
+- 实现：`app/src/main/java/com/osfans/trime/data/db/ClipboardSuggestionLimiter.kt`（纯逻辑，`allow(text)` 放行上限 2、内容变即清零）
+  + `ClipboardHelper` 用它把关 `updateLastBean` 的投递（限次不过直接 return，不再通知 UI）
+  + 删掉 `ClipboardHelper.onKeyboardHidden()` 与 `InputBarDelegate` 里并行的第二套计数（原先两处各数一次，容易错位）。
+- 单测：`app/src/test/java/com/osfans/trime/data/db/ClipboardSuggestionLimiterTest.kt`，5 例（只放行两次 / 换内容重置 / 换回旧内容重置 / null 与空串视为同一条 / 自定义上限）。
+- 验证：`.\gradlew.bat --no-daemon :app:assembleDebug :app:testDebugUnitTest -PbuildABI=arm64-v8a` → BUILD SUCCESSFUL；
+  test-results files=56 tests=539 failures=0 skipped=0（基线 534 + 5）。
+- ⚠ 单测框架是 **Kotest StringSpec**（`io.kotest.core.spec.style.StringSpec`）。写成 JUnit4 `@Test` 能编译但**不会被发现**，
+  全量跑数字不变、test-results 里没有它的 xml——新测试没被收集时先查这一点，别以为逻辑没被覆盖。
+- 出包：`:app:assembleRelease -PbuildABI=arm64-v8a` → `app/build/outputs/apk/release/trime-arm64-v8a-release.apk`（22,451,049 B）。
+- 未做：真机/模拟器上的肉眼验证。两个模拟器（MuMu API35、AOSP API31）都装得上、窗口也在，但 MainActivity 收不到任何 tap
+  （向导页、DocumentsUI 能点，只有我们的主界面不响应），故本项以单测为证。
