@@ -89,44 +89,23 @@ class InputBarDelegate(override val di: DI) :
     private var isClipboardFresh: Boolean = false
     private var isInlineSuggestionPresent: Boolean = false
 
-    /** 当前这条剪贴内容已经抢占候选栏的次数，换内容时清零。 */
-    private var clipboardSuggestionShows = 0
-    private var lastClipboardText: String? = null
-
     @Keep
     private val onClipboardUpdateListener = ClipboardHelper.OnClipboardUpdateListener {
         if (!clipboardSuggestion) return@OnClipboardUpdateListener
         service.lifecycleScope.launch {
             if (it.text.isNullOrEmpty()) {
                 isClipboardFresh = false
-            } else if (takeClipboardSuggestionSlot(it.text)) {
+            } else {
+                // 次数上限由 ClipboardHelper 的进程级限流把关，这里只负责显示。
                 // 长文本截断后必须带省略号：否则不同内容的前 42 字相同，
                 // 建议条看起来就像「重复显示同一项」
                 alwaysUi.clipboardUi.text.text =
                     if (it.text.length > 42) it.text.take(42) + "…" else it.text
                 isClipboardFresh = true
                 launchClipboardTimeoutJob()
-            } else {
-                isClipboardFresh = false
             }
             evalAlwaysUiState()
         }
-    }
-
-    /**
-     * 同一条剪贴内容只在前 [ClipboardHelper.SUGGESTION_SHOW_LIMIT] 次弹出键盘时占候选栏。
-     *
-     * 输入法每次被调起都会重新读一次剪贴板，不设上限的话每打一次字都要先看到一条
-     * 「粘贴上一条剪贴板」，看起来像输入法卡在剪贴板上。换了内容才重新计数。
-     */
-    private fun takeClipboardSuggestionSlot(text: String): Boolean {
-        if (text != lastClipboardText) {
-            lastClipboardText = text
-            clipboardSuggestionShows = 0
-        }
-        if (clipboardSuggestionShows >= ClipboardHelper.SUGGESTION_SHOW_LIMIT) return false
-        clipboardSuggestionShows++
-        return true
     }
 
     private fun launchClipboardTimeoutJob() {

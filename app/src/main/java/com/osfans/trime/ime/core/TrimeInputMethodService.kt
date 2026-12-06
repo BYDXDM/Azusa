@@ -856,8 +856,6 @@ open class TrimeInputMethodService : LifecycleInputMethodService() {
         englishBuffer.flush()?.let { applyCorrection(it) }
         englishBuffer.clear()
         decorLocationUpdated = false
-        // 收起键盘时记下当前剪贴板内容，下次弹出时据此判断期间是否又复制了新东西
-        ClipboardHelper.onKeyboardHidden()
         inputView?.dismissCandidateActionMenu()
         candidatesView?.dismissCandidateActionMenu()
         inputDeviceManager.onFinishInputView()

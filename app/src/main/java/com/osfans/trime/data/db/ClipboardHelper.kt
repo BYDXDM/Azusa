@@ -99,33 +99,22 @@ object ClipboardHelper :
 
     var lastBean: DatabaseBean? = null
 
+    /** 建议条放行计数：同一条内容最多送到候选栏两次，换内容重新计数。 */
+    private val suggestionLimiter = ClipboardSuggestionLimiter()
+
     /**
-     * 通知监听器「有新剪贴内容」，并受 [SUGGESTION_SHOW_LIMIT] 限制：
+     * 通知监听器「有新剪贴内容」，并受 [ClipboardSuggestionLimiter] 限制：
      * 同一条内容最多通知两次，换内容才重新计数。计数放在这个单例里而不是 UI 层，
      * 因为 InputBarDelegate 随输入会话重建，它自己的计数每次弹出键盘都会归零。
      */
     private fun updateLastBean(bean: DatabaseBean) {
         lastBean = bean
-        if (!takeSuggestionSlot(bean.text)) {
+        if (!suggestionLimiter.allow(bean.text)) {
             Timber.d("updateLastBean: suggestion limit reached for %s", bean.text?.take(20))
             return
         }
+        Timber.d("updateLastBean: suggestion %d/%d for %s", suggestionLimiter.shownCount, ClipboardSuggestionLimiter.SUGGESTION_SHOW_LIMIT, bean.text?.take(20))
         onUpdateListeners.forEach { it.onUpdate(bean) }
-    }
-
-    private var suggestionText: String? = null
-    private var suggestionShows = 0
-
-    private fun takeSuggestionSlot(text: String?): Boolean {
-        val content = text.orEmpty()
-        if (content != suggestionText) {
-            suggestionText = content
-            suggestionShows = 0
-        }
-        if (suggestionShows >= SUGGESTION_SHOW_LIMIT) return false
-        suggestionShows++
-        Timber.d("takeSuggestionSlot: %d/%d for %s", suggestionShows, SUGGESTION_SHOW_LIMIT, content.take(20))
-        return true
     }
 
     fun init(context: Context) {
@@ -201,13 +190,6 @@ object ClipboardHelper :
         ingest(clip)
     }
 
-    /** 同一条剪贴内容最多在多少次「键盘弹出」时把建议条送到候选栏。 */
-    const val SUGGESTION_SHOW_LIMIT = 2
-
-    /** 键盘已经为这条剪贴内容补读过几次（换了内容就清零）。 */
-    private var lastSyncedText: String? = null
-    private var syncedShows = 0
-
     /**
      * 读系统剪贴板的实时内容。
      *
@@ -217,11 +199,6 @@ object ClipboardHelper :
      */
     fun currentClipText(): String? = clipboardManager.primaryClip?.let { DatabaseBean.fromClipData(it)?.text }
 
-    /** 键盘收起时把当时的剪贴板内容记为「用户已见过」；读不到就不覆盖，避免下次误判为「有新内容」 */
-    fun onKeyboardHidden() {
-        currentClipText()?.let { lastSyncedText = it }
-    }
-
     /**
      * 键盘每次显示时补读一次系统剪贴板。
      *
@@ -229,8 +206,8 @@ object ClipboardHelper :
      * 再切回来打开键盘：那时建议条早已按默认 20s 超时消失；若复制时输入法进程还没起来，
      * 监听器压根不存在，回调直接丢掉。此刻本输入法已获得焦点，读剪贴板一定合法，补录一次即可。
      *
-     * 同一条内容只在前 [SUGGESTION_SHOW_LIMIT] 次弹出键盘时补读，之后不再提示：
-     * 每次弹键盘都提示一遍会让人以为输入法卡在剪贴板上。
+     * 放行次数由 [suggestionLimiter] 统一把关（同一条内容最多两次），这里只负责
+     * 把当前内容送进剪贴板库，所以每次弹键盘都补读一遍不会有副作用。
      */
     fun syncOnKeyboardShown() {
         if (!enabledPref.getValue()) {
@@ -247,16 +224,7 @@ object ClipboardHelper :
             Timber.d("syncOnKeyboardShown: clip has no text")
             return
         }
-        Timber.d("syncOnKeyboardShown: text=%s syncedShows=%d lastSynced=%s", text.take(20), syncedShows, lastSyncedText?.take(20))
-        if (text != lastSyncedText) {
-            lastSyncedText = text
-            syncedShows = 0
-        } else if (syncedShows >= SUGGESTION_SHOW_LIMIT) {
-            Timber.d("syncOnKeyboardShown: shown %d times, skip", syncedShows)
-            return
-        }
-        syncedShows++
-        Timber.d("syncOnKeyboardShown: ingest (%d/%d) %s", syncedShows, SUGGESTION_SHOW_LIMIT, text.take(48))
+        Timber.d("syncOnKeyboardShown: text=%s", text.take(20))
         ingest(clip)
     }
 
