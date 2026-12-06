@@ -27,6 +27,7 @@ import android.view.WindowManager
 import android.view.inputmethod.CursorAnchorInfo
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.ExtractedTextRequest
+import android.view.inputmethod.InputConnection
 import android.view.inputmethod.InlineSuggestionsRequest
 import android.view.inputmethod.InlineSuggestionsResponse
 import android.widget.FrameLayout
@@ -468,6 +469,19 @@ open class TrimeInputMethodService : LifecycleInputMethodService() {
                                     commitText(digit.toChar().toString())
                                 } else if (keyCode != KeyEvent.KEYCODE_UNKNOWN) {
                                     // recognized keyCode
+                                    // 无修饰键的退格在远程桌面/串流类应用里会静默失效：它们的
+                                    // InputConnection 收下按键事件（返回 true）却什么也不做。
+                                    // 因此发送前先记下光标位置，发送后再读一次——位置没后退
+                                    // 就说明「投递成功但没人处理」，改走文本接口。
+                                    val ic = currentInputConnection
+                                    val checkBackspace =
+                                        keyCode == KeyEvent.KEYCODE_DEL && it.modifiers.metaState == 0
+                                    val cursorBefore = if (checkBackspace) cursorPosition(ic) else -1
+                                    val textBefore = if (checkBackspace && cursorBefore < 0) {
+                                        ic?.getTextBeforeCursor(1, 0)?.toString()
+                                    } else {
+                                        null
+                                    }
                                     val delivered =
                                         sendDownUpKeyEvent(
                                             keyCode,
@@ -478,26 +492,30 @@ open class TrimeInputMethodService : LifecycleInputMethodService() {
                                                 meta = it.modifiers.meta,
                                             ),
                                         )
-                                    if (keyCode == KeyEvent.KEYCODE_DEL) {
-                                        // 诊断（临时）：串流/远程应用里退格「没反应」时，
-                                        // 这一行能区分「按键根本没投递」与「投递成功但应用自己忽略了」。
-                                        val diagInfo = currentInputEditorInfo
-                                        Timber.i(
-                                            "backspace: delivered=$delivered" +
-                                                " inputType=0x${diagInfo?.inputType?.toString(16)}" +
-                                                " imeOptions=0x${diagInfo?.imeOptions?.toString(16)}" +
-                                                " actionId=${diagInfo?.actionId}",
-                                        )
-                                    }
-                                    // 无修饰键的退格被目标应用拒收（远程桌面/串流类应用的
-                                    // InputConnection 不处理真实按键事件）时退回到文本接口，
-                                    // 否则表现为「退格键完全没反应」。
-                                    if (!delivered &&
-                                        keyCode == KeyEvent.KEYCODE_DEL &&
-                                        it.modifiers.metaState == 0
-                                    ) {
-                                        Timber.d("backspace: key event rejected -> deleteSurroundingText")
-                                        currentInputConnection?.deleteSurroundingText(1, 0)
+                                    if (checkBackspace) {
+                                        val cursorAfter = if (cursorBefore >= 0) cursorPosition(ic) else -1
+                                        val textAfter = if (textBefore != null) {
+                                            ic?.getTextBeforeCursor(1, 0)?.toString()
+                                        } else {
+                                            null
+                                        }
+                                        val deleted = when {
+                                            cursorBefore >= 0 -> cursorAfter in 0 until cursorBefore
+                                            textBefore != null -> textAfter != null && textAfter != textBefore
+                                            else -> false
+                                        }
+                                        val verifiable = cursorBefore >= 0 || textBefore != null
+                                        if (!delivered || (verifiable && !deleted)) {
+                                            Timber.i(
+                                                "backspace: fallback to deleteSurroundingText" +
+                                                    " delivered=$delivered deleted=$deleted" +
+                                                    " cursor=$cursorBefore->$cursorAfter",
+                                            )
+                                            ic?.deleteSurroundingText(1, 0)
+                                        } else {
+                                            // 正常路径，正式版不刷日志。
+                                            Timber.d("backspace: handled by app cursor=$cursorBefore->$cursorAfter")
+                                        }
                                     }
                                     if (it.modifiers.ctrl && keyCode == KeyEvent.KEYCODE_C) clearTextSelection()
                                 } else {
@@ -1290,6 +1308,16 @@ open class TrimeInputMethodService : LifecycleInputMethodService() {
         if (sym) metaState = metaState or KeyEvent.META_SYM_ON
         return metaState
     }
+
+    /**
+     * 目标编辑框的光标位置，拿不到时返回 -1。
+     *
+     * 用于判断一次按键是否真的产生了效果：远程桌面/串流类应用的 InputConnection
+     * 会收下按键事件并返回 true，却不做任何修改，只看返回值无法区分。
+     */
+    private fun cursorPosition(ic: InputConnection?): Int =
+        runCatching { ic?.getExtractedText(ExtractedTextRequest(), 0)?.selectionStart ?: -1 }
+            .getOrDefault(-1)
 
     private fun sendDownKeyEvent(
         eventTime: Long,

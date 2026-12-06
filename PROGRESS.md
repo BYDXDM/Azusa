@@ -411,3 +411,36 @@ versionName v3.3.13-214-gc7da50c4-release）：
 验收：`.gradlew.bat --no-daemon :app:assembleDebug :app:testDebugUnitTest -PbuildABI=arm64-v8a` →
 BUILD SUCCESSFUL in 49s；test-results files=51 tests=539 failures=0 errors=0 skipped=0；APK 34,748,259 B。
 真机复验待用户安装新包后确认（当时无设备在线）。
+
+## 10. 退格在远程桌面类应用里静默失效：按效果判断，不看返回值（2026-12-06）
+
+第 8 节的修法只覆盖「InputConnection 明确拒收（返回 false）」这一种情况，实测在网易 UU 远程里无效：
+这类应用的转发输入框会**收下**按键事件并返回 true，然后什么都不做。只看返回值区分不出
+「应用已处理」与「应用吞掉了」，所以上一版等于没修。
+
+本次改为按效果判断（`TrimeInputMethodService.kt` 的虚拟键分支）：
+
+- 发送前用 `getExtractedText().selectionStart` 记下光标位置；拿不到就退化为比较光标前一个字符；
+- 发送后重新读一次；
+- 光标没有后退（或光标前字符没变）就判定按键被吞，改走 `deleteSurroundingText(1, 0)`；
+- 两种信号都拿不到时不猜，维持旧行为（只在 `delivered == false` 时回退），
+  避免在正常应用里删掉两个字符。所有读取都是同步 Binder 调用，返回即可读到效果。
+
+回车键的结论（这次**没有**改行为，原因是改不动）：
+
+- 键面能显示「发送」，说明目标编辑框确实声明了 `IME_ACTION_SEND`；按下去只插换行，
+  说明该应用把 `performEditorAction` 当成「插入换行」处理，或者返回 false 后由我们回退成真实
+  `KEYCODE_ENTER`——两者在该应用里落到的都是文本换行。
+- InputConnection 能用的通道只有 `performEditorAction` / `sendKeyEvent` / `commitText` 三条，
+  它们在该应用里最终都变成文本；IME 也没有权限注入真实硬件按键（`INJECT_EVENTS` 是系统签名权限）。
+  因此「回车变发送」在输入法这一侧无法实现，属于该应用不实现 `onEditorAction` 的限制。
+- 仍然可用的兜底：设置里的「回车键直接发送回车」（`return_key_as_enter`）。
+
+顺带把回车/退格的判定日志提升到 info 级别：release 构建的 Timber 树只放行 INFO 及以上
+（`TrimeApplication.kt` 的 `if (priority < Log.INFO) return`），原来全是 debug，用户装正式版后
+一行都看不到，前两次修复等于盲改。正常路径仍是 debug，只有异常路径（回退到文本接口）才写 info。
+
+验收：`.gradlew.bat --no-daemon :app:testDebugUnitTest :app:assembleRelease -PbuildABI=arm64-v8a` →
+BUILD SUCCESSFUL in 2m 57s；test-results files=51 tests=539 failures=0 errors=0 skipped=0；
+APK `trime-arm64-v8a-release.apk` 22,332,523 B（SHA256 4CD59C21…94E95）。
+真机仍未复现：设备不在线，模拟器驱动不了本应用（见第 6 节）。
