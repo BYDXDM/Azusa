@@ -386,3 +386,28 @@ BUILD SUCCESSFUL in 47s；test-results files=51 tests=539 failures=0 errors=0 sk
 APK `trime-arm64-v8a-debug.apk` 34,748,257 B。
 未做真机复现：真机不在手边，模拟器驱动不了本应用 MainActivity（见第 6 节模拟器结论）。
 
+## 9. 启用输入法即崩：super.onCreate() 之前建输入视图（2026-12-06）
+
+真机日志 `com.osfans.trime-2026-12-06T10_45_16Z.txt`（HUAWEI ANA-TN00 / HarmonyOS 4.2 / API 31，
+versionName v3.3.13-214-gc7da50c4-release）：
+
+    java.lang.NullPointerException: Attempt to invoke virtual method
+    'android.view.Window android.app.Dialog.getWindow()' on a null object reference
+        at com.osfans.trime.ime.core.TrimeInputMethodService.replaceInputViews
+        at com.osfans.trime.ime.core.TrimeInputMethodService$onCreate$4$1$1.invokeSuspend
+        at com.osfans.trime.ime.core.TrimeInputMethodService.onCreate
+
+根因：`onCreate()` 里 `super.onCreate()` 排在最后，而它之前已经 `lifecycleScope.launch` 了
+`rime.runOnReady { ... replaceInputViews(scope) }`。`runOnReady` 在 Rime **已就绪**时是同步回调，
+于是整条链路在 `super.onCreate()` 之前就跑到了 `replaceInputViews`：此时 `window`（SoftInputWindow）
+还是 null，`window.window!!` 直接 NPE；`setInputView()` 里要用的 `contentView` 也还是未初始化的 lateinit。
+上游合并（`52047441 fix(theme): restore full scheme refresh coverage`）把
+`navBarManager.evaluate(window.window!!, ...)` 加进了 `replaceInputViews`，才把这条潜伏路径点着。
+
+修法：`replaceInputViews()` 开头判 `window?.window == null` 就置 `inputViewDeferred = true` 并返回，
+整段建视图流程推迟到 `onCreate()` 末尾（`super.onCreate()` 与 `decorView` 就绪之后）的
+`createDeferredInputViewIfNeeded()`。
+
+验收：`.gradlew.bat --no-daemon :app:assembleDebug :app:testDebugUnitTest -PbuildABI=arm64-v8a` →
+BUILD SUCCESSFUL in 49s；test-results files=51 tests=539 failures=0 errors=0 skipped=0；APK 34,748,259 B。
+真机复验待用户安装新包后确认（当时无设备在线）。

@@ -411,6 +411,9 @@ open class TrimeInputMethodService : LifecycleInputMethodService() {
         Timber.d("onCreate")
         decorView = window.window!!.decorView
         contentView = decorView.findViewById(android.R.id.content)
+        // Rime 已就绪时 runOnReady 会同步回调，上面那次 replaceInputViews 早于
+        // super.onCreate()、窗口还不存在而被推迟，这里窗口已就绪，补建输入视图。
+        createDeferredInputViewIfNeeded()
         lastKnownConfig = Configuration(resources.configuration)
         localApiServer = LocalApiServer(this).also { it.start() }
     }
@@ -554,7 +557,21 @@ open class TrimeInputMethodService : LifecycleInputMethodService() {
     }
 
     private fun replaceInputViews(scope: ThemeScope) {
-        navBarManager.evaluate(window.window!!, inputDeviceManager.useVirtualKeyboard, scope.colors)
+        // ★ 服务窗口（SoftInputWindow）与 mInputFrame 都是 super.onCreate() 里才建好的。
+        //   Rime 已就绪时 runOnReady 会**同步**回调，可能早于 super.onCreate()，
+        //   此时 window 为 null，继续往下走会在「再次启用输入法」时崩溃：
+        //     NullPointerException: Attempt to invoke virtual method
+        //     'android.view.Window android.app.Dialog.getWindow()' on a null object reference
+        //       at TrimeInputMethodService.replaceInputViews
+        //   （setInputView 里的 contentView 也还是 lateinit 未初始化。）
+        //   所以整个建视图流程推迟到 onCreate 末尾的 createDeferredInputViewIfNeeded()。
+        val serviceWindow = window?.window
+        if (serviceWindow == null) {
+            Timber.d("window is not ready yet, deferring input view creation")
+            inputViewDeferred = true
+            return
+        }
+        navBarManager.evaluate(serviceWindow, inputDeviceManager.useVirtualKeyboard, scope.colors)
         replaceInputView(scope)
         replaceCandidateView(scope)
         // ★ currentInputEditorInfo 是框架属性，**在 onStartInput 之前为 null**。
