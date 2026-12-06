@@ -36,6 +36,9 @@ import androidx.core.view.updateLayoutParams
 import androidx.lifecycle.lifecycleScope
 import com.osfans.trime.R
 import com.osfans.trime.ai.AiPredictionController
+import com.osfans.trime.ai.AiTextActions
+import com.osfans.trime.ai.AiWritingGateway
+import com.osfans.trime.ai.AiWritingPrefs
 import com.osfans.trime.ai.AutoLearnEnglish
 import com.osfans.trime.api.LocalApiServer
 import com.osfans.trime.core.KeyModifiers
@@ -836,6 +839,63 @@ open class TrimeInputMethodService : LifecycleInputMethodService() {
         // 两条返回钩子都到不了。commitText 是所有上屏文本的唯一收口点，这里补一次；
         // 非符号页时 returnFromSymbolsAfterCommit 的守卫直接返回 false。
         inputView?.returnFromSymbolsAfterCommit(text)
+    }
+
+    /**
+     * AI 润色 / 续写的输入法侧实现：这里只碰 [android.view.inputmethod.InputConnection]，
+     * 文本判定与网络请求都在 [AiTextActions]（纯逻辑，有 JVM 单测）。
+     */
+    private val aiTextHost = object : AiTextActions.Host {
+        override fun readBeforeCursor(maxChars: Int): String? = currentInputConnection?.getTextBeforeCursor(maxChars, 0)?.toString()
+
+        override fun replaceBeforeCursor(expected: String, replacement: String) {
+            val ic = currentInputConnection ?: return
+            // 二次确认光标前仍是请求时那段文本，绝不覆盖用户新打的字。
+            if (ic.getTextBeforeCursor(expected.length, 0)?.toString() != expected) {
+                Timber.d("AI polish: text changed before apply, skip")
+                return
+            }
+            ic.beginBatchEdit()
+            ic.deleteSurroundingText(expected.length, 0)
+            ic.commitText(replacement, 1)
+            ic.endBatchEdit()
+        }
+
+        override fun insert(text: String) {
+            commitText(text)
+        }
+
+        override fun hint(message: String) {
+            android.widget.Toast.makeText(
+                this@TrimeInputMethodService,
+                message,
+                android.widget.Toast.LENGTH_SHORT,
+            ).show()
+        }
+    }
+
+    /** 长按候选栏空白处触发：把光标前这段话交给 AI 改写，成功则原地替换。 */
+    fun runAiPolish() {
+        if (hasComposition()) return
+        lifecycleScope.launch {
+            AiTextActions.polish(aiTextHost, AiWritingPrefs.polishEntranceVisible(), AiWritingGateway)
+        }
+    }
+
+    /**
+     * 长按候选词触发续写：候选回主线程交给调用方列出来，用户点了才上屏。
+     * 空结果（失败 / 没内容）时什么都不做。
+     */
+    fun runAiContinuation(onSuggestions: (List<String>) -> Unit) {
+        if (hasComposition()) return
+        lifecycleScope.launch {
+            val suggestions = AiTextActions.continuation(
+                aiTextHost,
+                AiWritingPrefs.continuationEntranceVisible(),
+                AiWritingGateway,
+            )
+            if (suggestions.isNotEmpty()) onSuggestions(suggestions)
+        }
     }
 
     /**

@@ -46,32 +46,63 @@ object AiPredictionClient {
         "你是中文输入法联想助手，根据用户刚输入的文本预测接下来最可能输入的 3 个短语（每个 2-8 字），" +
             "不要重复用户已经输入的文本，只输出 JSON 字符串数组，不要解释"
 
+    /** 一次请求用的提示词与生成参数；联想、润色、续写各用各的。 */
+    internal data class Prompt(
+        val system: String,
+        val temperature: Double,
+        val maxTokens: Int,
+    )
+
+    /** 模型返回的原始正文与用量；正文怎么解析交给各个动作自己决定。 */
+    internal data class ChatResult(
+        val content: String,
+        val usage: Usage?,
+    )
+
+    private val predictionPrompt = Prompt(SYSTEM_PROMPT, temperature = 0.7, maxTokens = MAX_TOKENS)
+
     suspend fun request(
         endpoint: String,
         model: String,
         apiKey: String,
         userText: String,
     ): Result = withContext(Dispatchers.IO) {
-        val body = buildBody(model, userText)
         val lastLine = userText.substringAfterLast('\n')
-        val parsed = parseResponse(post(endpoint, apiKey, body))
-        Result(parsed.candidates.filter { it != lastLine }, parsed.usage)
+        val chat = chat(endpoint, model, apiKey, predictionPrompt, userText)
+        Result(parseCandidates(chat.content).filter { it != lastLine }, chat.usage)
+    }
+
+    /**
+     * 发一次对话请求，只负责传输与外壳解析（choices[0].message.content）。
+     *
+     * 润色与续写复用这条通道，避免在项目里再抄一份 [HttpURLConnection] 代码。
+     */
+    internal suspend fun chat(
+        endpoint: String,
+        model: String,
+        apiKey: String,
+        prompt: Prompt,
+        userText: String,
+    ): ChatResult = withContext(Dispatchers.IO) {
+        val root = JSONObject(post(endpoint, apiKey, buildBody(model, prompt, userText)))
+        ChatResult(extractContent(root), parseUsage(root))
     }
 
     private fun buildBody(
         model: String,
+        prompt: Prompt,
         userText: String,
     ): String = JSONObject().apply {
         put("model", model)
-        put("temperature", 0.7)
-        put("max_tokens", MAX_TOKENS)
+        put("temperature", prompt.temperature)
+        put("max_tokens", prompt.maxTokens)
         put(
             "messages",
             JSONArray().apply {
                 put(
                     JSONObject().apply {
                         put("role", "system")
-                        put("content", SYSTEM_PROMPT)
+                        put("content", prompt.system)
                     },
                 )
                 put(
@@ -110,12 +141,10 @@ object AiPredictionClient {
         }
     }
 
-    private fun parseResponse(raw: String): Result {
-        val root = JSONObject(raw)
+    /** 取出 choices[0].message.content；推理类模型会把预算花在 reasoning_content 上，这里是 null。 */
+    private fun extractContent(root: JSONObject): String {
         val choice = root.getJSONArray("choices").getJSONObject(0)
         val message = choice.getJSONObject("message")
-        // 推理类模型会把 max_tokens 全花在 reasoning_content 上，content 是 JSON
-        // null；getString 对此直接抛 JSONException，日志里看不出是模型不适用。
         if (!message.has("content") || message.isNull("content")) {
             throw IOException(
                 "no content (finish_reason=" +
@@ -123,17 +152,24 @@ object AiPredictionClient {
                     ")，推理类模型不适合联想，请换普通对话模型",
             )
         }
-        val content = message.getString("content")
+        return message.getString("content")
+    }
+
+    /** 把模型正文解析成候选数组；容忍围栏代码块、前后解释文字与超长项。 */
+    internal fun parseCandidates(
+        content: String,
+        maxLength: Int = MAX_CANDIDATE_LENGTH,
+    ): List<String> {
         val array = JSONArray(extractJsonArray(content))
         val result = mutableListOf<String>()
         for (i in 0 until array.length()) {
             val item = array.optString(i, "").trim()
             if (item.isEmpty()) continue
-            if (item.length > MAX_CANDIDATE_LENGTH) continue
+            if (item.length > maxLength) continue
             result.add(item)
             if (result.size >= MAX_CANDIDATES) break
         }
-        return Result(result, parseUsage(root))
+        return result
     }
 
     private fun parseUsage(root: JSONObject): Usage? {
