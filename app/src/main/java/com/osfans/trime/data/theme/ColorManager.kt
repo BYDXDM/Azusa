@@ -44,6 +44,12 @@ object ColorManager {
     /** Lower bound for [bitmapCache] in KiB, so the background still fits on small heaps. */
     private const val MIN_BITMAP_CACHE_SIZE = 8 * 1024
 
+    /** 缩略图缓存上限，超过就整体清空（一个主题的背景图通常只有一两张）。 */
+    private const val MAX_THUMBNAILS = 4
+
+    /** 键盘背景在 drawable 侧的键名，与 [ThemeScope.drawable] 调用处一致。 */
+    private const val KEYBOARD_BACKGROUND_DRAWABLE = "keyboard_background"
+
     private var scope: ThemeScope? = null
     private val prefs = ThemeManager.prefs
 
@@ -55,6 +61,15 @@ object ColorManager {
         get() = requireNotNull(requireScope().activeColorScheme) { "ColorManager is not initialized" }
 
     private var bitmapCache: LruCache<String, Bitmap>? = null
+
+    /**
+     * 键盘背景图缩略图缓存，键是图片绝对路径。
+     *
+     * 键面衬底只需要知道每个键脚下那块背景有多亮，不需要原图分辨率：
+     * 按 [AdaptiveContrast.THUMBNAIL_MAX_SIDE] 采样解码一次就够，
+     * 换主题时整体清空。
+     */
+    private val thumbnailCache = HashMap<String, Bitmap>()
 
     private var generation = 0L
 
@@ -143,6 +158,7 @@ object ColorManager {
      */
     fun attachTheme(theme: Theme) {
         bitmapCache?.evictAll()
+        thumbnailCache.clear()
         scope = ThemeScope(theme)
         activateScheme(notify = false)
     }
@@ -405,6 +421,60 @@ object ColorManager {
             sample *= 2
         }
         return sample
+    }
+
+    /**
+     * 当前配色下键盘背景图的缩略图；背景是纯色（或读不到图）时返回 null。
+     *
+     * 只有 [ColorTable.Value.Image] 才解码 —— 纯色背景没有图可采样，
+     * 返回 null 让调用方（键面衬底）整层跳过。
+     */
+    fun keyboardBackgroundThumbnail(): Bitmap? {
+        val activeScope = scope ?: return null
+        val value = keyboardBackgroundImageValue(activeScope) ?: return null
+        val path = resolveImageFilePath(activeScope, value)
+        thumbnailCache[path]?.let { return it }
+        if (thumbnailCache.size >= MAX_THUMBNAILS) thumbnailCache.clear()
+        val bitmap = decodeThumbnail(path) ?: return null
+        thumbnailCache[path] = bitmap
+        return bitmap
+    }
+
+    /**
+     * 与 [resolveDrawable] 对 `keyboard_background` 的解析保持一致：返回实际会被当作图片绘制的那条原始值。
+     *
+     * 主题可以只写 `style: background` 而不建色表条目，此时 [ColorTable.Value.Image] 分支取不到图，
+     * 必须回退到 colors 链，否则衬底采样的是另一张图（或干脆采样不到），键面就看不到效果。
+     */
+    private fun keyboardBackgroundImageValue(activeScope: ThemeScope): String? {
+        val entry = ColorKey.from(KEYBOARD_BACKGROUND_DRAWABLE)?.let { activeScope.colorTable?.get(it) }
+        when (entry) {
+            is ColorTable.Value.Image -> return entry.path
+            is ColorTable.Value.Color -> return null
+            else -> Unit
+        }
+        val scheme = activeScope.activeColorScheme ?: return null
+        val raw =
+            ColorTable.resolveRaw(
+                KEYBOARD_BACKGROUND_DRAWABLE,
+                scheme,
+                activeScope.theme.fallbackColors,
+            ) ?: KEYBOARD_BACKGROUND_DRAWABLE
+        return raw.takeIf { ColorTable.isImageValue(it) }
+    }
+
+    private fun decodeThumbnail(path: String): Bitmap? {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(path, bounds)
+        val width = bounds.outWidth
+        val height = bounds.outHeight
+        if (width <= 0 || height <= 0) return null
+        val options = BitmapFactory.Options().apply {
+            inSampleSize = AdaptiveContrast.thumbnailSampleSize(width, height)
+            inPreferredConfig = Bitmap.Config.ARGB_8888
+        }
+        // 动图也只能取第一帧 —— 衬底只按亮度采样，不需要逐帧。
+        return runCatching { BitmapFactory.decodeFile(path, options) }.getOrNull()
     }
 
     private fun resolveImageFilePath(

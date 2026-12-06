@@ -122,22 +122,6 @@ object AiPredictionController {
         }
     }
 
-    /** 备用接口的完整配置；任一必填项为空即返回 null，表示未配置备用接口。 */
-    private data class Endpoint(
-        val endpoint: String,
-        val model: String,
-        val apiKey: String,
-    )
-
-    private fun secondaryEndpoint(prefs: AiPredictionPrefs): Endpoint? {
-        val endpoint = prefs.endpoint2.getValue().trim()
-        val model = prefs.model2.getValue().trim()
-        if (endpoint.isEmpty() || model.isEmpty()) return null
-        // 备用 Key 留空时复用主 Key：多数网关是同一个 Key 下的不同地址。
-        val apiKey = prefs.apiKey2.getValue().ifBlank { prefs.apiKey.getValue() }
-        return Endpoint(endpoint, model, apiKey)
-    }
-
     /**
      * 主接口无响应时切到备用接口，并让备用接口至少接管 [FAILOVER_COOLDOWN_MS]。
      *
@@ -147,27 +131,23 @@ object AiPredictionController {
      */
     private suspend fun requestWithFallback(userText: String): AiPredictionClient.Result {
         val prefs = AiPredictionPrefs.defaultInstance()
-        val secondary = secondaryEndpoint(prefs)
+        val secondary = AiEndpoints.secondary(prefs)
         val now = System.currentTimeMillis()
         if (secondary != null && now < prefs.failoverUntil.getValue()) {
             Timber.d("AI predict: primary in cooldown, using fallback")
-            return AiPredictionClient.request(secondary.endpoint, secondary.model, secondary.apiKey, userText)
+            return AiEndpoints.request(secondary, userText)
         }
 
+        val primary = AiEndpoints.primary(prefs)
         return try {
-            AiPredictionClient.request(
-                prefs.endpoint.getValue(),
-                prefs.model.getValue(),
-                prefs.apiKey.getValue(),
-                userText,
-            )
+            AiEndpoints.request(primary, userText)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             if (secondary == null) throw e
             Timber.w(e, "AI predict: primary failed, falling back for %dms", FAILOVER_COOLDOWN_MS)
             prefs.failoverUntil.setValue(now + FAILOVER_COOLDOWN_MS)
-            AiPredictionClient.request(secondary.endpoint, secondary.model, secondary.apiKey, userText)
+            AiEndpoints.request(secondary, userText)
         }
     }
 

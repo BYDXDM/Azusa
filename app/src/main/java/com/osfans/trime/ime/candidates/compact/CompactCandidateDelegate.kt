@@ -21,6 +21,7 @@ import com.osfans.trime.data.prefs.AppPrefs
 import com.osfans.trime.data.theme.Theme
 import com.osfans.trime.data.theme.ThemeScope
 import com.osfans.trime.ime.broadcast.InputBroadcastReceiver
+import com.osfans.trime.ime.candidates.AiCandidateMenus
 import com.osfans.trime.ime.candidates.unrolled.decoration.FlexboxVerticalDecoration
 import com.osfans.trime.ime.core.InputView
 import org.kodein.di.DI
@@ -109,7 +110,7 @@ class CompactCandidateDelegate(override val di: DI) :
             setOnItemLongClickListener { _, view, position ->
                 val index = originalIndex(position)
                 val text = items.getOrNull(position)?.text ?: return@setOnItemLongClickListener false
-                inputView.showCandidateActionMenu(index, text, view, global = true)
+                AiCandidateMenus.showCandidateLongPress(inputView, index, text, view, global = true)
                 true
             }
         }
@@ -273,6 +274,8 @@ class CompactCandidateDelegate(override val di: DI) :
             if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P) {
                 defaultFocusHighlightEnabled = false
             }
+            // 候选条空白处长按 = 「润色这句」。开关没开时监听器直接返回 false，行为与改动前一致。
+            setOnLongClickListener { AiCandidateMenus.showPolishLongPress(inputView, it) }
             adapter = this@CompactCandidateDelegate.adapter
             layoutManager = this@CompactCandidateDelegate.layoutManager
             addItemDecoration(FlexboxVerticalDecoration(separatorDrawable))

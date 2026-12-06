@@ -10,6 +10,10 @@ name: Azusa
 author: Azusa
 
 style:
+  # 键面自适应衬底强度：按每个键脚下的背景明暗，在键面底下垫一层半透明黑/白，
+  # 让字压在花背景上也能读。1.0 = 按需垫满，0 = 关闭。只垫不改任何配色。
+  adaptive_key_contrast: 1.0
+
   # ---- 字体 ----
   # 仅 latin.ttf 随包（assets/shared/fonts/，经 DataManager.PACKAGED_MIRROR_DIRS
   # 镜像到 <userDataDir>/fonts）。中文槽（candidate/comment/hanb/symbol）留空
@@ -340,6 +344,14 @@ preset_keys:
   #     - 只 clearComposition() 又清不掉已上屏的正文。
   ClearAll: { label: 清空, send: FUNCTION, command: clear_all }
 
+  # ★ 语音键：按住说话，松手把识别结果上屏
+  #   （com.osfans.trime.ime.voice.VoiceInputController，结果走 commitText，不新起界面）。
+  #   send 用 FUNCTION + command: voice → KeyAction.kt 给出 KEYCODE_FUNCTION，
+  #   由 CommonKeyboardActionListener.handleFunctionCommand 的 voice 分支接住。
+  #   按住/松手另走 KeyView 的按下钩子（KeyboardActionListener.onActionPressStart）。
+  #   ⚠ 这里**不能**配 long_click：按住不放才是「一直收音」，长按动作会把它顶掉。
+  Voice: { label: 语音, send: FUNCTION, command: voice }
+
   # ===========================================================================
   #  以下预设从上游 Trime 补回（定义取自上游 trime.yaml L878-L913）
   #
@@ -453,7 +465,7 @@ preset_keyboards:
     - { click: backspace_clear, swipe_up: ClearAll, swipe_left: BackToPreviousSyllable, width: 15 }
 
     # ---------------- 第 4 行：底栏 ----------------
-    # 符(10) 123(10) ，(10) 空格(30) 。(10) 中英(15) 换行(15) = 100
+    # 符(10) 123(10) ，(10) 空格(30) 。(10) 语音(10) 中英(10) 换行(10) = 100
     # 符 / 123 是相邻键，可直接点；互相写 long_click 会让 Key.symbolLabel
     # 回落到长按动作的 label，两个键右上角各自显示对方，反而分不清。
     # 长按「符」仍开剪贴板，但不再在键顶角标出「剪贴」二字（hide_symbol）。
@@ -462,8 +474,9 @@ preset_keyboards:
     - { click: ',', label: '，', long_click: '<', swipe_up: '〈' }
     - { click: space_cursor, width: 30 }                 # 长按拖动移动光标
     - { click: { commit: '.' }, label: '。', long_click: { commit: '。' }, swipe_up: '〉' }
-    - { click: Mode_switch, long_click: Menu, width: 15 }
-    - { click: Return, composing: Return1, long_click: CommitComment, width: 15 }
+    - { click: Voice, width: 10 }                        # 按住说话，松手上屏
+    - { click: Mode_switch, long_click: Menu, width: 10 }
+    - { click: Return, composing: Return1, long_click: CommitComment, width: 10 }
 
   # =========================================================================
   #  英文 26 键
@@ -544,6 +557,7 @@ preset_keyboards:
     name: 符号
     author: Azusa
     ascii_mode: 1
+    ascii_keyboard: my_english   # 中英键在面板里也跟随模式（见 PANEL_MAP 上注释）
     columns: -1               # -1 = 不按键数截断，只按权重(100)换行
     width: 10
     height: 52
@@ -616,6 +630,7 @@ preset_keyboards:
     name: 中文
     author: Azusa
     ascii_mode: 1
+    ascii_keyboard: my_english   # 中英键在面板里也跟随模式（见 PANEL_MAP 上注释）
     columns: -1               # -1 = 不按键数截断，只按权重(100)换行
     width: 10
     height: 52
@@ -688,6 +703,7 @@ preset_keyboards:
     name: 英文
     author: Azusa
     ascii_mode: 1
+    ascii_keyboard: my_english   # 中英键在面板里也跟随模式（见 PANEL_MAP 上注释）
     columns: -1               # -1 = 不按键数截断，只按权重(100)换行
     width: 10
     height: 52
@@ -760,6 +776,7 @@ preset_keyboards:
     name: 网络
     author: Azusa
     ascii_mode: 1
+    ascii_keyboard: my_english   # 中英键在面板里也跟随模式（见 PANEL_MAP 上注释）
     columns: -1               # -1 = 不按键数截断，只按权重(100)换行
     width: 10
     height: 52
@@ -832,6 +849,7 @@ preset_keyboards:
     name: 数学
     author: Azusa
     ascii_mode: 1
+    ascii_keyboard: my_english   # 中英键在面板里也跟随模式（见 PANEL_MAP 上注释）
     columns: -1               # -1 = 不按键数截断，只按权重(100)换行
     width: 10
     height: 52
@@ -904,6 +922,7 @@ preset_keyboards:
     name: 箭头
     author: Azusa
     ascii_mode: 1
+    ascii_keyboard: my_english   # 中英键在面板里也跟随模式（见 PANEL_MAP 上注释）
     columns: -1               # -1 = 不按键数截断，只按权重(100)换行
     width: 10
     height: 52
@@ -976,6 +995,7 @@ preset_keyboards:
     name: 序号
     author: Azusa
     ascii_mode: 1
+    ascii_keyboard: my_english   # 中英键在面板里也跟随模式（见 PANEL_MAP 上注释）
     columns: -1               # -1 = 不按键数截断，只按权重(100)换行
     width: 10
     height: 52
@@ -1051,6 +1071,7 @@ preset_keyboards:
     name: 数字
     author: Azusa
     ascii_mode: 1
+    ascii_keyboard: my_english   # 中英键在面板里也跟随模式（见 PANEL_MAP 上注释）
     columns: -1               # -1 = 不按键数截断，只按权重(100)换行
     width: 10
     height: 52

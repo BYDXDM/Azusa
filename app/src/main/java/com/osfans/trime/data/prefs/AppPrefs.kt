@@ -498,6 +498,8 @@ class AppPrefs(
         val clipboardSuggestion = switch(
             R.string.clipboard_suggestion,
             CLIPBOARD_SUGGESTION,
+            // 默认开，但只在该剪贴内容的前两次弹出键盘时出现（见 InputBarDelegate 的次数上限），
+            // 之后再弹出键盘不再抢占候选栏位置。
             true,
         ) { clipboardListening.getValue() }
         val clipboardSuggestionTimeout = int(

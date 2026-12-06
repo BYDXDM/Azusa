@@ -14,9 +14,12 @@ import android.graphics.PorterDuff
 import android.graphics.PorterDuffColorFilter
 import android.graphics.Rect
 import android.graphics.drawable.GradientDrawable
+import android.os.Build
 import android.view.KeyEvent
 import com.mikepenz.iconics.IconicsDrawable
 import com.mikepenz.iconics.utils.sizeDp
+import com.osfans.trime.data.theme.AdaptiveContrast
+import com.osfans.trime.data.theme.ColorManager
 import com.osfans.trime.data.theme.Theme
 import com.osfans.trime.ime.core.TrimeInputMethodService
 import com.osfans.trime.ime.popup.PopupAction
@@ -24,6 +27,7 @@ import com.osfans.trime.ime.popup.PopupDelegate
 import com.osfans.trime.util.isAsciiPrintable
 import com.osfans.trime.util.sp
 import splitties.bitflags.hasFlag
+import timber.log.Timber
 import splitties.dimensions.dp
 
 @SuppressLint("ClickableViewAccessibility", "ViewConstructor")
@@ -69,6 +73,7 @@ class KeyView(
 
     private val cachedLocation = intArrayOf(0, 0)
     private val cachedBounds = Rect()
+    private var boundsValid = false
 
     private val labelFontMetrics = Paint.FontMetrics()
     private var labelMetricsSize = Float.NaN
@@ -79,10 +84,30 @@ class KeyView(
     private var iconColorFilter: PorterDuffColorFilter? = null
     private var iconColorFilterColor = 0
 
+    /**
+     * 键面衬底：垫在键面底下的一层半透明黑/白，让字在花背景上也能读。
+     * 只画在下面，不动 [Key] 的任何颜色与按下态。
+     */
+    private val contrastSupport = GradientDrawable()
+    private var contrastSupportColor = 0
+    private var contrastSupportValid = false
+    private var contrastSupportGeneration = -1L
+    private var contrastSupportViewW = 0
+    private var contrastSupportViewH = 0
+    private var contrastSupportTextArgb = 0
+    private var contrastSupportKeyBackArgb = 0
+
     fun updateBounds() {
         val (x, y) = cachedLocation.also { getLocationInWindow(it) }
         cachedBounds.set(x + key.extraWidthLeft, y, x + width - key.extraWidthRight, y + height)
+        boundsValid = true
     }
+
+    /**
+     * 本次按压是否已被「按住说话」类按键接管。
+     * 为真时松手只负责收尾，不再派发 click —— 否则松手会再启动一次识别。
+     */
+    private var holdActionConsumed = false
 
     init {
         setWillNotDraw(false)
@@ -98,12 +123,22 @@ class KeyView(
             if (keyboard.firstPressedKeyIndex == -1) keyboard.firstPressedKeyIndex = id
             setPressedState(true)
             key.getCode(KeyBehavior.CLICK).let { keyboardActionListener.onPress(it) }
+            holdActionConsumed =
+                key.getAction(KeyBehavior.CLICK)
+                    ?.let { keyboardActionListener.onActionPressStart(it) } == true
             // 拖动光标的键（空格）不弹键顶字符预览：长按后由 iOS 式光标编辑条接管
             if (!isSlideCursor) showPopupPreview()
         }
 
         onRelease = { behavior, isFromLongPress ->
-            if (isFromLongPress) {
+            Timber.d("KeyView release: label=${key.getLabel()}, behavior=$behavior, fromLongPress=$isFromLongPress")
+            if (holdActionConsumed) {
+                // 按住说话类按键：松手只收尾，不再派发 click
+                holdActionConsumed = false
+                key.getAction(KeyBehavior.CLICK)?.let { keyboardActionListener.onActionRelease(it) }
+                setPressedState(false)
+                dismissPopupPreview()
+            } else if (isFromLongPress) {
                 if (hasPopup) {
                     val triggerAction = PopupAction.TriggerAction(id)
                     popup.listener.onPopupAction(triggerAction)
@@ -213,6 +248,11 @@ class KeyView(
         }
 
         onCancel = {
+            if (holdActionConsumed) {
+                // 手势取消（滑走/控件被移除）同样要收尾，否则识别器会一直收音
+                holdActionConsumed = false
+                key.getAction(KeyBehavior.CLICK)?.let { keyboardActionListener.onActionRelease(it) }
+            }
             deletedTextBuffer.clear()
             setPressedState(false)
             dismissPopupPreview()
@@ -334,6 +374,12 @@ class KeyView(
         )
     }
 
+    override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+        super.onLayout(changed, left, top, right, bottom)
+        boundsValid = false
+        contrastSupportValid = false
+    }
+
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
 
@@ -363,7 +409,88 @@ class KeyView(
         }
     }
 
+    /**
+     * 画衬底：取这个键脚下那块背景的亮度，决定垫黑还是垫白，
+     * 画成与键面同圆角、同 bounds 的一层。
+     *
+     * 子键靠 translationX/translationY 摆位，getLeft()/getTop() 不跟着走，
+     * 所以矩形要从 getX()/getY() 起算，否则取到的是同一行第一个键的位置。
+     */
+    private fun drawContrastSupport(canvas: Canvas) {
+        val color = contrastSupportColor()
+        if (color ushr 24 == 0) return
+        contrastSupport.cornerRadius = if (key.roundCorner > 0f) dp(key.roundCorner) else 0f
+        contrastSupport.setColor(color)
+        contrastSupport.setBounds(
+            paddingLeft,
+            paddingTop,
+            width - paddingRight,
+            height - paddingBottom,
+        )
+        contrastSupport.draw(canvas)
+    }
+
+    /**
+     * 衬底颜色的缓存：只在几何、配色、键的文字色/底色变化时重算。
+     * 每帧重算要走一遍缩略图采样，几十个键扛不住。
+     */
+    private fun contrastSupportColor(): Int {
+        val textArgb = key.getTextColor()
+        val keyBackArgb = keyBackgroundArgb()
+        val generation = ColorManager.colorGeneration
+        val viewW = keyboardView.width
+        val viewH = keyboardView.height
+        val stale = !contrastSupportValid ||
+            contrastSupportGeneration != generation ||
+            contrastSupportViewW != viewW ||
+            contrastSupportViewH != viewH ||
+            contrastSupportTextArgb != textArgb ||
+            contrastSupportKeyBackArgb != keyBackArgb
+        if (stale) {
+            contrastSupportColor = computeContrastSupport(textArgb, keyBackArgb, viewW, viewH)
+            contrastSupportValid = true
+            contrastSupportGeneration = generation
+            contrastSupportViewW = viewW
+            contrastSupportViewH = viewH
+            contrastSupportTextArgb = textArgb
+            contrastSupportKeyBackArgb = keyBackArgb
+        }
+        return contrastSupportColor
+    }
+
+    private fun computeContrastSupport(
+        textArgb: Int,
+        keyBackArgb: Int,
+        viewW: Int,
+        viewH: Int,
+    ): Int {
+        val strength = keyboardView.adaptiveKeyContrast
+        if (strength <= 0f) return 0
+        return runCatching {
+            // 背景是纯色时没有图可采样，整层跳过
+            val thumb = keyboardView.contrastThumbnail() ?: return 0
+            val left = x + paddingLeft
+            val top = y + paddingTop
+            val right = x + width - paddingRight
+            val bottom = y + height - paddingBottom
+            val localLum = AdaptiveContrast.sampleLuminance(thumb, viewW, viewH, left, top, right, bottom)
+            AdaptiveContrast.supportArgb(localLum, keyBackArgb, textArgb, strength)
+        }.getOrDefault(0)
+    }
+
+    /**
+     * 键底色的 ARGB；键面是图片或不是 [GradientDrawable] 时返回 0（全透明），
+     * 这种情况衬底完全按背景亮度算。
+     */
+    private fun keyBackgroundArgb(): Int {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N) return 0
+        val bg = key.getBackgroundDrawable() as? GradientDrawable ?: return 0
+        return bg.color?.defaultColor ?: 0
+    }
+
     private fun drawBackground(canvas: Canvas, k: Key) {
+        drawContrastSupport(canvas)
+
         val bg = k.getBackgroundDrawable() ?: return
 
         if (bg is GradientDrawable) {

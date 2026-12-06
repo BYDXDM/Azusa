@@ -185,6 +185,23 @@ class KeyboardResolveTest :
                 }
             }
 
+            When("面板自己声明了 ascii_keyboard（主题里的符号面板都指向英文盘）") {
+                // B 本给 8 个面板加了 ascii_keyboard: my_english，但没人把面板当中文键盘，
+                // 于是「面板 -> 中文盘」单跳反查必空，中英键看起来像坏了。
+                val panelsDeclared =
+                    mapOf(
+                        "my_pinyin" to "my_english",
+                        "my_english" to "",
+                        "symbols" to "my_english",
+                    )
+                Then("回中文时两跳：面板 -> 英文盘 -> 中文盘") {
+                    resolveKeyboardForAsciiMode(false, "symbols", panelsDeclared) shouldBe "my_pinyin"
+                }
+                Then("英文盘自身的反查不受影响") {
+                    resolveKeyboardForAsciiMode(false, "my_english", panelsDeclared) shouldBe "my_pinyin"
+                }
+            }
+
             When("当前键盘名是空串（首次挂载前）") {
                 Then("不做任何推断") {
                     // 空串会与「未声明」的空值互相匹配，反查出任意键盘

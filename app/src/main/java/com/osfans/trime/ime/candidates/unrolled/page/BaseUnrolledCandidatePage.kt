@@ -23,6 +23,7 @@ import com.osfans.trime.daemon.launchOnReady
 import com.osfans.trime.data.theme.Theme
 import com.osfans.trime.data.theme.ThemeScope
 import com.osfans.trime.ime.broadcast.InputBroadcastReceiver
+import com.osfans.trime.ime.candidates.AiCandidateMenus
 import com.osfans.trime.ime.candidates.CandidateViewHolder
 import com.osfans.trime.ime.candidates.compact.CompactCandidateDelegate
 import com.osfans.trime.ime.candidates.unrolled.CandidatesPagingSource
@@ -249,7 +250,7 @@ abstract class BaseUnrolledCandidatePage(di: DI) :
                 holder.itemView.post { navigator.resetTo(InputRoute.Keyboard) }
             }
             setOnLongClickListener { view ->
-                inputView.showCandidateActionMenu(holder.idx, holder.text, view, global = true)
+                AiCandidateMenus.showCandidateLongPress(inputView, holder.idx, holder.text, view, global = true)
                 true
             }
         }

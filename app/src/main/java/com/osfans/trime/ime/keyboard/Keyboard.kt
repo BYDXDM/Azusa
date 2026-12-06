@@ -8,7 +8,6 @@ package com.osfans.trime.ime.keyboard
 import android.content.Context
 import android.view.KeyEvent
 import com.osfans.trime.data.prefs.AppPrefs
-import com.osfans.trime.data.prefs.resolveUserOverride
 import com.osfans.trime.data.theme.Theme
 import com.osfans.trime.data.theme.model.TextKeyboard
 import com.osfans.trime.data.theme.model.orAbsent
@@ -31,10 +30,7 @@ class Keyboard(
 
     /** 按鍵默認水平間距  */
     internal val horizontalGap: Int =
-        resolveUserOverride(
-            AppPrefs.defaultInstance().keyboard.keyGapOverride.getValue(),
-            resolvePositive(selfConfig?.horizontalGap, theme.style.horizontalGap) { context.dp(it) },
-        ) { context.dp(it) }
+        resolvePositive(selfConfig?.horizontalGap, theme.style.horizontalGap) { context.dp(it) }
 
     /** 默認鍵寬  */
     private val keyWidth: Int = (allowedWidth * theme.style.keyWidth / 100).toInt()
@@ -45,10 +41,7 @@ class Keyboard(
 
     /** 默認行距  */
     internal val verticalGap: Int =
-        resolveUserOverride(
-            AppPrefs.defaultInstance().keyboard.keyGapOverride.getValue(),
-            resolvePositive(selfConfig?.verticalGap, theme.style.verticalGap) { context.dp(it) },
-        ) { context.dp(it) }
+        resolvePositive(selfConfig?.verticalGap, theme.style.verticalGap) { context.dp(it) }
 
     /** 默認按鍵圓角半徑  */
     val roundCorner: Float =
@@ -80,6 +73,14 @@ class Keyboard(
     var minWidth = 0
         private set
 
+    /** List of keys in this keyboard  */
+    private val mKeys = mutableListOf<Key>()
+    val appearanceStateKeys = mutableListOf<Key>()
+    var modifier = 0
+        private set
+
+    var firstPressedKeyIndex: Int = -1
+
     /**
      * 可滚动面板里固定在视口底部的行（分组页签）的顶部 y 与高度，非可滚动面板为 0。
      * 由 [KeyboardView] 用来把这一行钉在底部、并把它从滚动范围里扣掉。
@@ -88,14 +89,6 @@ class Keyboard(
         private set
     var pinnedHeight = 0
         private set
-
-    /** List of keys in this keyboard  */
-    private val mKeys = mutableListOf<Key>()
-    val appearanceStateKeys = mutableListOf<Key>()
-    var modifier = 0
-        private set
-
-    var firstPressedKeyIndex: Int = -1
 
     /**
      * 可滚动面板：内容高过键盘视口时保持原始行高，由 [KeyboardView] 负责滚动，
@@ -130,22 +123,16 @@ class Keyboard(
      */
     private val useLandscapeLayout = !floating && context.isLandscapeMode()
 
-    // 键盘高度：用户偏好 > 键盘级配置 > 主题样式。
-    // 偏好必须放在最外层 —— 主题给 my_pinyin / my_english 各写了一次
-    // keyboard_height: 250（键盘级配置），只在样式层覆盖的话主键盘根本不生效。
     private val resolvedKeyboardHeight: Int =
-        resolveUserOverride(
-            AppPrefs.defaultInstance().keyboard.keyboardHeightOverride.getValue(),
-            resolvePositive(
-                selfConfig?.let {
-                    pickLandscape(it.keyboardHeight, it.keyboardHeightLand, useLandscapeLayout)
-                },
-                pickLandscape(
-                    theme.style.keyboardHeight,
-                    theme.style.keyboardHeightLand,
-                    useLandscapeLayout,
-                ),
-            ) { context.dp(it) },
+        resolvePositive(
+            selfConfig?.let {
+                pickLandscape(it.keyboardHeight, it.keyboardHeightLand, useLandscapeLayout)
+            },
+            pickLandscape(
+                theme.style.keyboardHeight,
+                theme.style.keyboardHeightLand,
+                useLandscapeLayout,
+            ),
         ) { context.dp(it) }
 
     /** Whether this keyboard was laid out for the floating card. */
@@ -418,6 +405,35 @@ class Keyboard(
     val keys: List<Key>
         get() = mKeys
 
+    /**
+     * Shift 三态循环：默认 → 单次大写 → 大写锁定 → 默认。
+     * 上游把 Shift 交给 action 自己处理，fork 保留键盘级的循环手感。
+     */
+    fun cycleShiftState() {
+        val shiftKey = mShiftKey
+        val capsLock = shiftKey?.isOn == true
+        val oneShot = !capsLock && modifier.hasFlag(KeyEvent.META_SHIFT_ON)
+        when {
+            // 锁定 → 默认
+            capsLock -> {
+                shiftKey?.setOn(false)
+                setModifier(KeyEvent.META_SHIFT_ON, false)
+            }
+
+            // 单次 → 锁定
+            oneShot -> {
+                shiftKey?.setOn(true)
+                setModifier(KeyEvent.META_SHIFT_ON, true)
+            }
+
+            // 默认 → 单次
+            else -> {
+                shiftKey?.setOn(false)
+                setModifier(KeyEvent.META_SHIFT_ON, true)
+            }
+        }
+    }
+
     private fun setModifier(
         mask: Int,
         value: Boolean,
@@ -448,38 +464,6 @@ class Keyboard(
     ): Boolean {
         mShiftKey?.setOn(on)
         return setModifier(KeyEvent.META_SHIFT_ON, shifted)
-    }
-
-    /**
-     * Shift 键三态循环：默认 → 单次大写 → 大写锁定 → 默认。
-     *
-     * 与 [clickModifierKey] 的自翻转语义不同：三态无法用「翻转一个布尔」表达，
-     * 所以这里显式推进状态。状态本身沿用既有字段，不新增变量：
-     * [mShiftKey] 的 isOn 即锁定态，修饰位 META_SHIFT_ON 即单次态。
-     */
-    fun cycleShiftState() {
-        val shiftKey = mShiftKey
-        val capsLock = shiftKey?.isOn == true
-        val oneShot = !capsLock && modifier.hasFlag(KeyEvent.META_SHIFT_ON)
-        when {
-            // 锁定 → 默认
-            capsLock -> {
-                shiftKey?.setOn(false)
-                setModifier(KeyEvent.META_SHIFT_ON, false)
-            }
-
-            // 单次 → 锁定
-            oneShot -> {
-                shiftKey?.setOn(true)
-                setModifier(KeyEvent.META_SHIFT_ON, true)
-            }
-
-            // 默认 → 单次
-            else -> {
-                shiftKey?.setOn(false)
-                setModifier(KeyEvent.META_SHIFT_ON, true)
-            }
-        }
     }
 
     /**
@@ -597,11 +581,10 @@ class Keyboard(
         private const val GRID_SIZE = GRID_WIDTH * GRID_HEIGHT
         private const val MAX_TOTAL_WEIGHT = 100
 
-        /** 可滚动面板视口内的标准行数，与普通键盘的观感对齐。 */
+        /** 可滚动面板一屏正好显示的行数。 */
         private const val VIEWPORT_ROWS = 5
 
         /** Number of key widths from current touch point to search for nearest keys.  */
         const val SEARCH_DISTANCE = 1.4f
     }
 }
-

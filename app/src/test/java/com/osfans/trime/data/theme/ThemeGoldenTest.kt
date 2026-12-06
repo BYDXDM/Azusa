@@ -131,7 +131,8 @@ class ThemeGoldenTest :
                     // 43 → 44：符号面板改可滚动长面板，删掉颜文字页、补 SymbolsPageUp/PageDown。
                     // 44 → 45：数字盘空格改 Number_space 预设键（动作带 label，ascii_mode 下
                     // Key.getLabel 只认动作的 label，裸 space 会兜底显示方案名）。
-                    theme.presetKeys.size shouldBe 45
+                    // 45 → 46：新增 Voice（语音键，send: FUNCTION + command: voice）。
+                    theme.presetKeys.size shouldBe 46
                     // 补回的预设里 copy/paste 曾经是哑键，这里守住它们
                     theme.presetKeys.getValue("copy").send shouldBe "Control+c"
                     theme.presetKeys.getValue("paste").send shouldBe "Control+v"
@@ -170,7 +171,9 @@ class ThemeGoldenTest :
                     pinyin.asciiMode shouldBe 0
                     // 37 键：Z 行原本 9 键（含一个与 A 行重复的 l/@），删掉后为 8 键，
                     // 并把该行字母键宽度 8.75 → 10 补足行宽（15 + 7×10 + 15 = 100）。
-                    pinyin.keys.size shouldBe 37
+                    // 37 → 38：底栏新增「语音」键（width 10），空格仍是 30，中英/换行各收到 10，
+                    // 行宽仍为 10+10+10+30+10+10+10+10 = 100。
+                    pinyin.keys.size shouldBe 38
                     pinyin.labelTransform shouldBe TextKeyboard.LabelTransform.UPPERCASE
                     // 首键：click=q，上滑=1（键顶角标那个符号），下滑=!（备选符号）。
                     // 角标画在键顶部，用户自然朝角标方向（向上）滑，所以上滑必须出角标

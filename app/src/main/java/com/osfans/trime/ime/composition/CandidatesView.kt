@@ -25,6 +25,7 @@ import com.osfans.trime.daemon.RimeConnection
 import com.osfans.trime.daemon.launchOnReady
 import com.osfans.trime.data.prefs.AppPrefs
 import com.osfans.trime.data.theme.ThemeScope
+import com.osfans.trime.ime.candidates.AiCandidateMenus
 import com.osfans.trime.ime.candidates.popup.PagedCandidatesUi
 import com.osfans.trime.ime.core.BaseInputView
 import com.osfans.trime.ime.core.TouchEventReceiverWindow
@@ -99,7 +100,9 @@ class CandidatesView(
             ctx,
             scope,
             onCandidateClick = { index -> rime.launchOnReady { it.selectCandidate(index, global = false) } },
-            onCandidateAction = { index, text, view -> showCandidateActionMenu(index, text, view, global = false) },
+            onCandidateAction = { index, text, view ->
+                AiCandidateMenus.showCandidateLongPress(this@CandidatesView, index, text, view, global = false)
+            },
             onPrevPage = { rime.launchOnReady { it.changeCandidatePage(true) } },
             onNextPage = { rime.launchOnReady { it.changeCandidatePage(false) } },
         )

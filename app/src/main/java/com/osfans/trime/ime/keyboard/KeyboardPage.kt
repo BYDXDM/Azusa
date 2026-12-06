@@ -172,6 +172,15 @@ class KeyboardPage(di: DI) :
 
     /** ASCII mode survives eviction, since a rebuilt keyboard would otherwise forget it. */
     private val lastAsciiModes = mutableMapOf<String, Boolean>()
+
+    /**
+     * 挂载键盘时由键盘自身 `ascii_mode` 触发的回写值。
+     *
+     * 那条 `ascii_mode` 通知是换键盘的**结果**，不是用户按中英键的意图；拿它去
+     * [switchKeyboardForAsciiMode] 会让「进入符号面板」立刻被面板的 `ascii_keyboard`
+     * 弹到英文盘（符键按下去直接变成 English）。所以只吞掉与回写值相同的那一条。
+     */
+    private var asciiModeWrittenOnAttach: Boolean? = null
     private val activeKeyboard: Keyboard? get() = cachedKeyboards[currentKeyboardId]?.first
     private val currentKeyboardView: KeyboardView? get() = cachedKeyboards[currentKeyboardId]?.second
 
@@ -361,6 +370,7 @@ class KeyboardPage(di: DI) :
                 val targetMode = if (it.resetAsciiMode) it.asciiMode else it.lastAsciiMode
 
                 if (currentMode != targetMode) {
+                    asciiModeWrittenOnAttach = targetMode
                     service.postRimeJob {
                         commitComposition()
                         setRuntimeOption("ascii_mode", targetMode)
@@ -819,7 +829,12 @@ class KeyboardPage(di: DI) :
             // 主题用 `my_pinyin.ascii_keyboard: my_english` 声明配对，两个方向都
             // 由这份声明推导（见 resolveKeyboardForAsciiMode），代码里不写死键盘名。
             // 这条 OptionMessage 是唯一可靠的同步点 —— 用户按中英键时 Rime 必发它。
-            option == "ascii_mode" -> switchKeyboardForAsciiMode(value.value)
+            option == "ascii_mode" ->
+                if (asciiModeWrittenOnAttach == value.value) {
+                    asciiModeWrittenOnAttach = null
+                } else {
+                    switchKeyboardForAsciiMode(value.value)
+                }
 
             option.startsWith("_keyboard_") -> {
                 val target = option.removePrefix("_keyboard_")

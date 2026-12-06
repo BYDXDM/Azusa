@@ -157,8 +157,6 @@ object RimeDaemon {
      */
     fun getFirstConnectionOrNull() = connections.firstNotNullOfOrNull { it.value }
 
-    private var restartId = 0
-
     init {
         DeployNotification.ensureChannel()
         TrimeApplication.getInstance().coroutineScope.launch {
@@ -211,30 +209,6 @@ object RimeDaemon {
                 .setContentTitle(appContext.getString(R.string.rime_daemon))
         builder.buildAction()
         builder.build().let { notificationManager.notify(id, it) }
-    }
-
-    /**
-     * Restart Rime instance to deploy while keep the connection
-     */
-    fun restartRime(fullCheck: Boolean = false) = lock.withLock {
-        val id = restartId++
-        if (!fullCheck) {
-            sendNotification(id) {
-                setSmallIcon(R.drawable.ic_baseline_sync_24)
-                setContentTitle(appContext.getString(R.string.rime_daemon))
-                setContentText(appContext.getString(R.string.restarting_rime))
-                setOngoing(true)
-                setProgress(100, 0, true)
-                setPriority(NotificationCompat.PRIORITY_HIGH)
-            }
-        }
-        realRime.finalize()
-        realRime.startup()
-        TrimeApplication.getInstance().coroutineScope.launch {
-            realRime.lifecycle.whenReady {
-                notificationManager.cancel(id)
-            }
-        }
     }
 
     fun stopRime() {

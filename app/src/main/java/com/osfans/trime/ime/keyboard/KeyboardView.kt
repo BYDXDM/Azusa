@@ -15,6 +15,8 @@ import android.widget.FrameLayout
 import android.widget.OverScroller
 import androidx.core.view.children
 import com.osfans.trime.data.prefs.AppPrefs
+import com.osfans.trime.data.theme.AdaptiveContrast
+import com.osfans.trime.data.theme.ColorManager
 import com.osfans.trime.data.theme.Theme
 import com.osfans.trime.ime.broadcast.EnterKeyDisplayDelegate
 import com.osfans.trime.ime.core.TrimeInputMethodService
@@ -50,6 +52,36 @@ class KeyboardView(
     init {
         setWillNotDraw(false)
         buildKeyViews()
+    }
+
+    /** 键面自适应衬底强度：0 = 关闭，1 = 按需垫满（主题键 adaptive_key_contrast）。 */
+    internal val adaptiveKeyContrast: Float
+        get() = theme.style.adaptiveKeyContrast
+
+    private var contrastThumbnailGeneration = -1L
+    private var contrastThumbnail: AdaptiveContrast.Thumbnail? = null
+
+    /**
+     * 键盘背景图的缩略图，供键面衬底采样；背景是纯色时返回 null，衬底整体跳过。
+     *
+     * 缩略图按 [ColorManager.colorGeneration] 缓存，换主题/换配色才重解一次 ——
+     * onDraw 里绝不能碰原图。
+     */
+    internal fun contrastThumbnail(): AdaptiveContrast.Thumbnail? {
+        val generation = ColorManager.colorGeneration
+        if (contrastThumbnailGeneration == generation) return contrastThumbnail
+        val thumbnail = runCatching {
+            ColorManager.keyboardBackgroundThumbnail()?.let { bitmap ->
+                val width = bitmap.width
+                val height = bitmap.height
+                val pixels = IntArray(width * height)
+                bitmap.getPixels(pixels, 0, width, 0, 0, width, height)
+                AdaptiveContrast.Thumbnail(width, height, pixels)
+            }
+        }.getOrNull()
+        contrastThumbnail = thumbnail
+        contrastThumbnailGeneration = generation
+        return thumbnail
     }
 
     private fun buildKeyViews() {

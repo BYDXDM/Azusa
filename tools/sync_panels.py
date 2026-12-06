@@ -49,6 +49,14 @@ for _panel, _name, _label, _scroll in [
     }
 # 2026-10-25：原 *_p2 面板已并入对应分组的长面板（见 tools/merge_panels.py），
 # 不再单独生成 —— ∧/∨ 现在是「上/下一个分组」，组内靠上下滑动浏览。
+#
+# 2026-12-06：8 个面板一律声明 ascii_keyboard: my_english。
+# 面板不声明时，resolveKeyboardForAsciiMode（KeyboardResolve.kt:119-135）两个方向
+# 都返回 null，中英键在面板里等于没反应；声明后切英文会落到 my_english，且因为
+# my_pinyin（trime.yaml:388）排在面板（trime.yaml:543+）之前，反查回中文仍然
+# 命中 my_pinyin —— 顺序别调，调了反查会落到某个面板上。
+# ⚠ 该字段只能由本脚本吐出来：read_panels() 只收注释与 '-' 按键行（见 :83），
+# 写进 panels.yaml 会被静默丢弃，所以改这里而不是改 panels.yaml。
 
 HEADER = """    # =========================================================================
     #  {label}面板 —— 由 tools/sync_panels.py 从 panels.yaml 生成
@@ -92,6 +100,7 @@ def render_panel(key, items):
     out.append('    name: %s' % meta['label'])
     out.append('    author: Azusa')
     out.append('    ascii_mode: %d' % meta['ascii_mode'])
+    out.append('    ascii_keyboard: my_english   # 中英键在面板里也跟随模式（见 PANEL_MAP 上注释）')
     out.append('    columns: -1               # -1 = 不按键数截断，只按权重(100)换行')
     out.append('    width: 10')
     out.append('    height: 52')

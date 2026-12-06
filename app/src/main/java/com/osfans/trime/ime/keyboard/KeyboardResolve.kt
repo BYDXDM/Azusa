@@ -108,14 +108,29 @@ internal fun layoutNameForAlphabet(
  *
  * A keyboard that declares no pairing — the `symbols` / `number` / `emoji`
  * panels — yields `null` in both directions, so the 中英 key there leaves the
- * panel alone instead of yanking the user out of it. To make those panels
- * follow the mode as well, declare an `ascii_keyboard` on them in the theme;
- * no code change is needed.
+ * panel alone instead of yanking the user out of it.
+ *
+ * A panel that *does* declare an `ascii_keyboard` (the fork's panels all point
+ * at `my_english`) needs one hop more on the way back: nobody declares the
+ * panel as its own Chinese keyboard, so the single reverse lookup is empty and
+ * the 中英 key would look dead. The second hop walks panel's English keyboard
+ * -> the Chinese keyboard that owns it.
  *
  * @param asciiKeyboardOf keyboard id -> its declared `ascii_keyboard`
  *   (empty string when the keyboard declares none)
  * @return the keyboard id to switch to, or `null` when nothing should change
  */
+/** 反查：哪个键盘把 [id] 当成自己的 `ascii_keyboard`。空 id 不可反查——空值能与任意未声明的键盘互配。 */
+private fun reverseAscii(
+    asciiKeyboardOf: Map<String, String>,
+    id: String,
+): String? =
+    if (id.isBlank()) {
+        null
+    } else {
+        asciiKeyboardOf.entries.firstOrNull { it.value == id }?.key
+    }
+
 internal fun resolveKeyboardForAsciiMode(
     asciiMode: Boolean,
     currentKeyboardId: String,
@@ -128,7 +143,10 @@ internal fun resolveKeyboardForAsciiMode(
         if (asciiMode) {
             asciiKeyboardOf[currentKeyboardId]
         } else {
-            asciiKeyboardOf.entries.firstOrNull { it.value == currentKeyboardId }?.key
+            reverseAscii(asciiKeyboardOf, currentKeyboardId)
+                // 面板声明了 ascii_keyboard 却没人把面板当中文键盘：单跳必空，
+                // 从面板的英文盘再跳一次回到中文盘，中英键才不会像坏了一样。
+                ?: reverseAscii(asciiKeyboardOf, asciiKeyboardOf[currentKeyboardId].orEmpty())
         }
     // isNotBlank：空白串不是合法的键盘名，别把它当目标丢给调用方去兜底
     return target?.takeIf { it.isNotBlank() && it != currentKeyboardId }
