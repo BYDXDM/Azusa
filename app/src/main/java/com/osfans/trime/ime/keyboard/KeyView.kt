@@ -103,6 +103,12 @@ class KeyView(
         boundsValid = true
     }
 
+    /**
+     * 本次按压是否已被「按住说话」类按键接管。
+     * 为真时松手只负责收尾，不再派发 click —— 否则松手会再启动一次识别。
+     */
+    private var holdActionConsumed = false
+
     init {
         setWillNotDraw(false)
         isRepeatable = key.click?.isRepeatable ?: false
@@ -117,13 +123,22 @@ class KeyView(
             if (keyboard.firstPressedKeyIndex == -1) keyboard.firstPressedKeyIndex = id
             setPressedState(true)
             key.getCode(KeyBehavior.CLICK).let { keyboardActionListener.onPress(it) }
+            holdActionConsumed =
+                key.getAction(KeyBehavior.CLICK)
+                    ?.let { keyboardActionListener.onActionPressStart(it) } == true
             // 拖动光标的键（空格）不弹键顶字符预览：长按后由 iOS 式光标编辑条接管
             if (!isSlideCursor) showPopupPreview()
         }
 
         onRelease = { behavior, isFromLongPress ->
             Timber.d("KeyView release: label=${key.getLabel()}, behavior=$behavior, fromLongPress=$isFromLongPress")
-            if (isFromLongPress) {
+            if (holdActionConsumed) {
+                // 按住说话类按键：松手只收尾，不再派发 click
+                holdActionConsumed = false
+                key.getAction(KeyBehavior.CLICK)?.let { keyboardActionListener.onActionRelease(it) }
+                setPressedState(false)
+                dismissPopupPreview()
+            } else if (isFromLongPress) {
                 if (hasPopup) {
                     val triggerAction = PopupAction.TriggerAction(id)
                     popup.listener.onPopupAction(triggerAction)
@@ -233,6 +248,11 @@ class KeyView(
         }
 
         onCancel = {
+            if (holdActionConsumed) {
+                // 手势取消（滑走/控件被移除）同样要收尾，否则识别器会一直收音
+                holdActionConsumed = false
+                key.getAction(KeyBehavior.CLICK)?.let { keyboardActionListener.onActionRelease(it) }
+            }
             deletedTextBuffer.clear()
             setPressedState(false)
             dismissPopupPreview()
