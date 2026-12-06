@@ -57,6 +57,17 @@ patch:
     # 只猜一次，避免连环联想停不下来
     max_iterations: 1
 
+  # ---------- 快捷输入触发字符（算式要用数字与运算符）----------
+  # speller.cc:109 只放行 alphabet 里的字符进组字串，要把 1+2*3 打成组字串
+  # 必须先把这些字符加进 alphabet；但 speller.cc:95-97 规定 initials 为空时
+  # 默认等于 alphabet —— 那样数字就能起词，中文模式按 1 会起一个空组，
+  # 而不是选第 1 个候选。所以 initials 只给字母和 =：
+  # 数字/运算符只能接在字母后面（段首仍被 speller.cc:112-115 的 is_initial
+  # 检查拦成 kNoop，数字选词照常）。代价：组词途中按 . + ( ) 会并进组字串，
+  # 不再由 punctuator 直接上屏。
+  "speller/alphabet": 'zyxwvutsrqponmlkjihgfedcba0123456789=+-*/().%'
+  "speller/initials": 'zyxwvutsrqponmlkjihgfedcba='
+
   # ---------- 模糊音 + 简拼（整体接管 speller/algebra）----------
   # 规则取自共享目录 pinyin.yaml 模板；⚠ 模糊音必须写在简拼之前，
   # 简拼才支持模糊音。⚠ 不要在补丁里引用引用方自身的顶层节点
@@ -145,6 +156,15 @@ patch:
   # "trying to append string to non scalar" 并让整份补丁失败。
   "engine/translators/+":
     - table_translator@mydomain_latin
+    # 四组快捷输入（lua_translator，脚本在 assets/shared/lua/）：
+    #   rq              → 日期 / 时间
+    #   =1+2*3、1+2*3   → 算式结果（+ - * / 括号 百分号）
+    #   u4e00           → 对应汉字（4~6 位十六进制）
+    #   rm1234.5        → 金额大写
+    - lua_translator@mydomain_date
+    - lua_translator@mydomain_calc
+    - lua_translator@mydomain_unicode
+    - lua_translator@mydomain_rmb
   mydomain_latin:
     dictionary: mydomain
     enable_completion: true
@@ -154,6 +174,19 @@ patch:
     # 的 TableTranslator::OnSelect 会调 user_dict_->UpdateEntry）。
     enable_user_dict: true
     initial_quality: 0.5
+
+  # ---------- 四组快捷输入的权重 ----------
+  # lua_translator 不自动读 initial_quality（translator_commons.cc:126 只服务
+  # 内置翻译器），各脚本在 init(env) 里自己按 <namespace>/initial_quality 取，
+  # 取不到用 0.15。远低于拼音候选的 1.0，正常打字顶不掉候选。
+  mydomain_date:
+    initial_quality: 0.15
+  mydomain_calc:
+    initial_quality: 0.15
+  mydomain_unicode:
+    initial_quality: 0.15
+  mydomain_rmb:
+    initial_quality: 0.15
 
   # ---------- 简拼开关 ----------
   # 觉得简拼结果太杂就把它关掉（把 mydomain_abbrev 从 translators 移除）
