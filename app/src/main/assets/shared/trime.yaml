@@ -544,6 +544,7 @@ preset_keyboards:
     name: 符号
     author: Azusa
     ascii_mode: 1
+    ascii_keyboard: my_english   # 中英键在面板里也跟随模式（见 PANEL_MAP 上注释）
     columns: -1               # -1 = 不按键数截断，只按权重(100)换行
     width: 10
     height: 52
@@ -616,6 +617,7 @@ preset_keyboards:
     name: 中文
     author: Azusa
     ascii_mode: 1
+    ascii_keyboard: my_english   # 中英键在面板里也跟随模式（见 PANEL_MAP 上注释）
     columns: -1               # -1 = 不按键数截断，只按权重(100)换行
     width: 10
     height: 52
@@ -688,6 +690,7 @@ preset_keyboards:
     name: 英文
     author: Azusa
     ascii_mode: 1
+    ascii_keyboard: my_english   # 中英键在面板里也跟随模式（见 PANEL_MAP 上注释）
     columns: -1               # -1 = 不按键数截断，只按权重(100)换行
     width: 10
     height: 52
@@ -760,6 +763,7 @@ preset_keyboards:
     name: 网络
     author: Azusa
     ascii_mode: 1
+    ascii_keyboard: my_english   # 中英键在面板里也跟随模式（见 PANEL_MAP 上注释）
     columns: -1               # -1 = 不按键数截断，只按权重(100)换行
     width: 10
     height: 52
@@ -832,6 +836,7 @@ preset_keyboards:
     name: 数学
     author: Azusa
     ascii_mode: 1
+    ascii_keyboard: my_english   # 中英键在面板里也跟随模式（见 PANEL_MAP 上注释）
     columns: -1               # -1 = 不按键数截断，只按权重(100)换行
     width: 10
     height: 52
@@ -904,6 +909,7 @@ preset_keyboards:
     name: 箭头
     author: Azusa
     ascii_mode: 1
+    ascii_keyboard: my_english   # 中英键在面板里也跟随模式（见 PANEL_MAP 上注释）
     columns: -1               # -1 = 不按键数截断，只按权重(100)换行
     width: 10
     height: 52
@@ -976,6 +982,7 @@ preset_keyboards:
     name: 序号
     author: Azusa
     ascii_mode: 1
+    ascii_keyboard: my_english   # 中英键在面板里也跟随模式（见 PANEL_MAP 上注释）
     columns: -1               # -1 = 不按键数截断，只按权重(100)换行
     width: 10
     height: 52
@@ -1051,6 +1058,7 @@ preset_keyboards:
     name: 数字
     author: Azusa
     ascii_mode: 1
+    ascii_keyboard: my_english   # 中英键在面板里也跟随模式（见 PANEL_MAP 上注释）
     columns: -1               # -1 = 不按键数截断，只按权重(100)换行
     width: 10
     height: 52
