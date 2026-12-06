@@ -1,10 +1,14 @@
--- 日期时间候选：中文模式下打 rq 出今天的三四种写法。
+-- 日期时间候选：中文模式下打 rq1..rq4 各出一种写法。
 --
--- 触发码 rq 取「日期」的简拼，本来是合法简拼（rm=人民、rq=日期…），所以候选
--- 权重必须压到拼音候选下面：见 mydomain.custom.yaml 的
---     mydomain_date/initial_quality: 0.15
--- 本脚本在 init 里读这个值，读不到就用 0.15 兜底。lua_translator 不像内置
--- translator 那样自动读 initial_quality（translator_commons.cc:126），只能自己读。
+-- 触发码为什么带数字：rq 本身是合法简拼（人群、热情、日期…），单写 rq 时拼音候选
+-- 一定排在前面，日期候选再高也挤不进候选栏（真机实测 10 条全被拼音占满）。带一位
+-- 数字后 "rq1" 不再是合法拼音，就不存在竞争——与 =1+2、u4e00、rm1234.5 同一套约定。
+--     rq1 -> 2026-12-06            日期
+--     rq2 -> 2026年12月6日 星期日   长日期
+--     rq3 -> 14:50                 时间
+--     rq4 -> 2026-12-06 14:50:21    日期时间
+-- 权重仍由 mydomain.custom.yaml 的 mydomain_date/initial_quality 控制（默认 0.15），
+-- 现在没有对手，这个值只用来和其它 lua 候选排先后。
 --
 -- 英文模式（ascii_mode 开）没有 composition，按键由 ascii_composer 直接上屏，
 -- 本脚本天然不参与——这是有意的，否则打英文时敲 rq 会冒出中文日期。
@@ -22,7 +26,8 @@ local function init(env)
 end
 
 local function translator(input, seg)
-  if input ~= "rq" then
+  local which = tonumber(input:match("^rq([1-4])$") or "")
+  if not which then
     return
   end
   local now = os.time()
@@ -32,16 +37,17 @@ local function translator(input, seg)
   local weekday = WEEKDAY[tonumber(os.date("%w", now)) + 1]
   local items = {
     { text = string.format("%04d-%02d-%02d", year, month, day), comment = "日期" },
-    { text = string.format("%d年%d月%d日 %s", year, month, day, weekday), comment = "日期" },
+    { text = string.format("%d年%d月%d日 %s", year, month, day, weekday), comment = "长日期" },
     { text = os.date("%H:%M", now), comment = "时间" },
     { text = os.date("%Y-%m-%d %H:%M:%S", now), comment = "日期时间" },
   }
-  for index, item in ipairs(items) do
-    local cand = Candidate("date", seg.start, seg._end, item.text, item.comment)
-    -- 同一翻译器内部按产出顺序递减，保证「先产出的排在上面」
-    cand.quality = QUALITY - index * 0.001
-    yield(cand)
+  local item = items[which]
+  if not item then
+    return
   end
+  local cand = Candidate("date", seg.start, seg._end, item.text, item.comment)
+  cand.quality = QUALITY
+  yield(cand)
 end
 
 return { init = init, func = translator }
