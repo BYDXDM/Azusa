@@ -1,7 +1,7 @@
 # Rime dictionary
 # encoding: utf-8
 #
-# mydomain —— myime 内置垂直领域词库
+# mydomain —— Azusa 内置垂直领域词库
 #
 # 格式： 词语<TAB>拼音<TAB>权重
 #   - 权重越大排序越靠前（sort: by_weight）

@@ -1,7 +1,7 @@
 # Rime schema
 # encoding: utf-8
 #
-# mydomain —— myime 主方案（26 键拼音 + 英文混输 + 用户词频自学习）
+# mydomain —— Azusa 主方案（26 键拼音 + 英文混输 + 用户词频自学习）
 #
 # 设计要点：
 #   1. translator/mymain     主翻译器，全拼，开启 user_dict 自动学习
@@ -11,10 +11,10 @@
 #
 schema:
   schema_id: mydomain
-  name: myime拼音
+  name: Azusa拼音
   version: "1.0.0"
   author:
-    - myime
+    - Azusa
   # ★ 依赖 luna_pinyin：本方案的 mymain 拿它的完整拼音词典当底座，
   #   而 librime 每个方案**只编译自己顶层 translator/dictionary 指定的那一个词典**
   #   （deployment_tasks.cc:350 `config->GetString("translator/dictionary", ...)`）。

@@ -68,7 +68,7 @@ style:
   enter_labels:  # 定义Enter键的文本
     go: 前往
     done: 完成
-    next: 下个
+    next: 下一项
     pre:  上个
     search: 搜索
     send: 发送

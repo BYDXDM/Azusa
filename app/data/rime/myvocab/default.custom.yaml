@@ -1,4 +1,4 @@
-# SPDX-FileCopyrightText: 2026 myime
+# SPDX-FileCopyrightText: 2026 Azusa
 # SPDX-License-Identifier: GPL-3.0-or-later
 #
 # 用户级全局配置补丁。Rime 升级/重新部署时会 merge 本文件，

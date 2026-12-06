@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 #
-# 钢琴按键音效（白洲梓输入法内置）
+# 钢琴按键音效（Azusa 内置）
 #
 # 音源：Salamander Grand Piano (CC-BY 3.0)，经由 Tone.js 采样子集取得，
 #       仅取 A / C / D# / F# 四组音名，每个目标音一律从最近的采样移调

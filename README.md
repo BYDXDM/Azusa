@@ -11,7 +11,7 @@ Trime = Rime 输入法引擎的 Android 前端(Java/Kotlin + JNI C++)。本目�
 | 项 | 值 |
 |---|---|
 | 分支 | `develop`(唯一工作分支) |
-| origin | `https://github.com/BYDXDM/trime.git`(自己的 fork,推送目标) |
+| origin | `https://github.com/BYDXDM/Azusa.git`(自己的 fork,推送目标) |
 | upstream | `https://github.com/osfans/trime.git`(上游) |
 | 本地 vs origin | **领先 3 个提交未推送**,无落后(2026-11-07 快照,当天有 fetch) |
 | 本地 vs upstream | 领先 88 / 落后 15 |

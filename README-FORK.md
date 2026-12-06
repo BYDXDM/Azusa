@@ -1,4 +1,4 @@
-# myime — Trime 二次开发输入法
+# Azusa — Trime 二次开发输入法
 
 Android 中文输入法，基于 [Trime](https://github.com/osfans/trime)（Rime 引擎）二次开发。
 
@@ -291,7 +291,7 @@ sh tools/all_checks.sh
 
 ### GitHub Actions（推荐）
 
-**主仓库是 [`BYDXDM/trime`](https://github.com/BYDXDM/trime)（fork 自 osfans/trime）**，
+**主仓库是 [`BYDXDM/Azusa`](https://github.com/BYDXDM/Azusa)（fork 自 osfans/trime）**，
 工作流 `.github/workflows/build-fork.yml` 监听 `main` / `master` / `develop`
 三个分支的 push（以及手动 `workflow_dispatch`）。
 
@@ -335,7 +335,7 @@ env:
 ### 本地
 
 ```sh
-git clone https://github.com/BYDXDM/trime.git
+git clone https://github.com/BYDXDM/Azusa.git
 cd trime
 git submodule update --init --recursive   # 必须不带 --depth
 make patch-apply                          # 必须，否则 fseeko 报错

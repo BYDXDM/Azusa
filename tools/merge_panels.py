@@ -75,7 +75,7 @@ def build():
 
     out = []
     out.append('# =============================================================================')
-    out.append('#  myime 符号面板 / 数字面板')
+    out.append('#  Azusa 符号面板 / 数字面板')
     out.append('#  这些键盘由 tools/sync_panels.py 同步进 trime.yaml 的 preset_keyboards 段落')
     out.append('#  （Trime 的 YAML 不支持跨文件 include 键盘，面板定义只能物理地待在')
     out.append('#    trime.yaml 里。本文件是权威版本，改这里后跑 tools/sync_panels.py）')

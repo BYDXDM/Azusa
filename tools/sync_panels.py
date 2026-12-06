@@ -90,7 +90,7 @@ def render_panel(key, items):
     out = [HEADER.format(label=meta['label'])]
     out.append('  %s:' % meta['name'])
     out.append('    name: %s' % meta['label'])
-    out.append('    author: myime')
+    out.append('    author: Azusa')
     out.append('    ascii_mode: %d' % meta['ascii_mode'])
     out.append('    columns: -1               # -1 = 不按键数截断，只按权重(100)换行')
     out.append('    width: 10')

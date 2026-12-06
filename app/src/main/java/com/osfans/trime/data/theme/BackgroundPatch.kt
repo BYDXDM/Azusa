@@ -42,7 +42,13 @@ import com.osfans.trime.data.theme.model.ColorScheme
  * 纯字符串逻辑（不碰文件系统），便于单元测试 —— 见 `BackgroundPatchTest`。
  */
 internal object BackgroundPatch {
-    /** 受管区块开始标记；写入时缩进两格，作为 `patch:` 下的注释 */
+    /**
+     * 受管区块开始标记；写入时缩进两格，作为 `patch:` 下的注释。
+     *
+     * ★ 标记里的 `myime` **不能跟着产品改名动**：用户手机的 `trime.custom.yaml`
+     * 里已经有旧标记写成的受管区块，改常量会让 [merge] 认不出它，于是每次
+     * 设背景都再追加一份，文件里堆出多个重复区块。产品名是 Azusa，标记保持 myime。
+     */
     const val MARK_BEGIN = "# >>> myime background"
 
     /** 受管区块结束标记 */

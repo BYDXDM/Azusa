@@ -1,7 +1,7 @@
 /*
  * SPDX-License-Identifier: GPL-3.0-or-later
  *
- * myime —— 键盘背景设置
+ * Azusa —— 键盘背景设置
  *
  * 功能：
  *   1. 从系统文件选择器导入 .jpg / .jpeg / .png / .webp / .gif（支持多选）
@@ -467,7 +467,7 @@ class BackgroundPickerFragment : Fragment() {
             .find { it.id == SCHEME_ID }?.colors?.let { ownColors.putAll(it) }
         if (ownColors.isEmpty()) {
             ownColors["name"] = "自定义背景"
-            ownColors["author"] = "myime"
+            ownColors["author"] = "Azusa"
             ownColors["key_border_color"] = "0x22FFFFFF"
         }
 

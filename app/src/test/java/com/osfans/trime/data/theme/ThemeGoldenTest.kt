@@ -100,7 +100,7 @@ class ThemeGoldenTest :
         }
 
         // 本段原本以上游 trime.yaml 为基准（預設 / 18 个键盘 / letter / scj6 / cangjie5）。
-        // fork 把主题重写成「5 个键盘 + myime」，那些断言永远不可能满足，
+        // fork 把主题重写成「5 个键盘 + Azusa」，那些断言永远不可能满足，
         // 所以这里换成 **fork 自己的基准**，并保留「键盘一定能画出来」这条真正
         // 有价值的约束。
         Given("the built-in trime.yaml (fork theme)") {
@@ -108,7 +108,7 @@ class ThemeGoldenTest :
 
             When("the whole file is decoded") {
                 Then("theme header and style scalars are preserved") {
-                    theme.name shouldBe "myime"
+                    theme.name shouldBe "Azusa"
                     val style = theme.generalStyle
                     style.candidateTextSize shouldBe 18f
                     style.keyHeight shouldBe 52

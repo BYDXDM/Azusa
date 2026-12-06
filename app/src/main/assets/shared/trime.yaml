@@ -1,13 +1,13 @@
 # =============================================================================
-#  myime —— Trime 二次开发主题
+#  Azusa —— Trime 二次开发主题
 #  布局对照参考图：Q行10键 / A行9键 / Z行7键 / 底栏7键
 #  键宽总权重 = 100（10列 × 10），每行必须严格等于 100，否则 Keyboard.kt 会
 #  按 `x + widthPx > allowedWidth` 自动换行，导致整行错位。
 #  改键宽后请跑：python3 tools/check_layout.py
 # =============================================================================
 config_version: "3.0"
-name: myime
-author: myime
+name: Azusa
+author: Azusa
 
 style:
   # ---- 字体 ----
@@ -15,6 +15,13 @@ style:
   # 镜像到 <userDataDir>/fonts）。中文槽（candidate/comment/hanb/symbol）留空
   # 文件名继续走系统 fallback，APK 不为此翻倍。
   # ⚠ 字体名标量写法依赖 GeneralStyle.stringList 的标量兼容（勿只认列表）。
+  # ⚠ 文件名必须保持 latin.ttf：tongwenfeng.trime.yaml 与 GeneralStyleTest.kt:62
+  #   都硬引用这个名字，改名会同时坏主题和单测。
+  # 实际字体 = Varela Round（SIL OFL 1.1，见同目录 OFL.txt）。
+  # 2026-12-06 之前是 Quicksand 的**可变字体**文件（fvar wght 300..700、默认 300），
+  # 而 Android 的 Typeface.createFromFile 只渲染可变字体的默认实例 →
+  # 键帽永远是 Light 300，用户看到的「细、生硬」就是这么来的，不是选错了字体。
+  # 换静态实例（Varela Round Regular / Quicksand SemiBold 等）即可解决。
   key_font: latin.ttf
   label_font: latin.ttf
   popup_font: latin.ttf      # 按键按下预览（原 preview_font 是无效键，运行时忽略并告警）
@@ -47,11 +54,15 @@ style:
   key_height: 52             # 参考图键高偏高
   horizontal_gap: 1
   vertical_gap: 1
-  round_corner: 8            # 参考图圆角按键
+  round_corner: 12           # 键高 52dp，12dp ≈ 23%，接近 iOS 手感（原 8 在透明键面下根本看不见）
+  # 按键描边宽度（dp）。0 = 不描边。
+  # 半透明键面在亮插画上几乎看不出边界，靠这 1dp 高光边把按键形状勾出来，
+  # 又不会像实心键面那样遮住背景图。KeyView.drawBackground 用 setStroke 绘制。
+  key_border: 1
   shadow_radius: 0.0
   keyboard_height: 250       # 锁定键盘总高，避免切换键盘时高度跳动
   keyboard_height_land: 200
-  candidate_padding: 6         # 候选之间的内边距（dp）
+  candidate_padding: 8         # 候选内边距（dp）。6 时药丸字顶边，10 时可见候选数少一个，8 是折中
   # ⚠ 这个值会被 max(spacing, dp(spacing)) 放大，而且**直接从每个候选格子宽度里扣**：
   #   CompactCandidateDelegate 里 layoutMinWidth = w/列数 - separator.intrinsicWidth。
   #   填 16 实际就是 48px，格子被扣掉 48px，文字再被等比缩放 → 候选被挤成细条甚至看不见。
@@ -65,6 +76,10 @@ style:
   #   不响应点击，事件冒泡到下层键盘（表现为点了候选却打出一个字母）。
   #   修法在 CandidateItemUi：root 用 minimumHeight 撑到 effectiveCandidateBarHeight 当触摸区，
   #   content 仍按 candidate_view_height 画高亮块。所以这里保持原视觉 32 + 12，别再合并。
+  # 候选高亮块的圆角（dp）。32dp 高的格子配 16dp 就是完整药丸形。
+  # 不写这个键时走 GeneralStyle.DEFAULTS 的 5dp —— 在 96px 高的块上只有 15px，
+  # 看起来就是个「带小圆角的方块」，这是之前高亮块显廉价的主因。
+  candidate_corner_radius: 16
   candidate_view_height: 32
   comment_height: 12
   preview_height: 60
@@ -85,7 +100,7 @@ style:
   enter_labels:
     go: 前往
     done: 完成
-    next: 下个
+    next: 下一项
     pre: 上个
     search: 搜索
     send: 发送
@@ -119,9 +134,9 @@ preset_color_schemes:
 
   # ---- 默认浅色（对照参考图：浅灰键盘 + 白色圆角键 + 黑色字母）----
   default:
-    name: 默认/myime
-    author: myime
-    back_color: 0xF2F3F5            # 候选区背景
+    name: 默认/Azusa
+    author: Azusa
+    back_color: 0xF7F8FA            # 候选区背景
     border_color: 0x33D8DBE0            # 键盘外框：调淡到 20%，近无边框
     # 候选之间的「间隔」其实是这个颜色的**色块**（CompactCandidateDelegate 的
     # separatorDrawable 用 candidateSpacing 当尺寸）。之前调到 10% alpha 等于看不见，
@@ -130,21 +145,28 @@ preset_color_schemes:
     candidate_text_color: 0x1A1A1A
     comment_text_color: 0x8A9099
     hilited_back_color: 0xDCE6F5
-    hilited_candidate_back_color: 0x3975CE
-    hilited_candidate_text_color: 0xFFFFFF
-    hilited_comment_text_color: 0xDCE6F5
-    hilited_key_back_color: 0x3975CE      # 按下变蓝
-    hilited_key_text_color: 0xFFFFFF
-    hilited_key_symbol_color: 0xE8F0FF
+    # ★ 高亮不再铺实心湛蓝：16% 的淡蓝药丸 + 同色文字。
+    #   原来是 0x3975CE 实心块，96px 高却只有 15px 圆角，方块感很重。
+    hilited_candidate_back_color: 0x293975CE
+    hilited_candidate_text_color: 0x3975CE
+    hilited_comment_text_color: 0x993975CE
+    # ★ 按下反馈：键面压暗一档，不换色相。
+    #   原来是 0x3975CE 不透明湛蓝 + 白字——整套「半透明白玻璃键面 + 插画」里
+    #   唯一的实心色块，按任何一个键都像换了个控件，和候选栏的 16% 淡蓝药丸
+    #   也不在一个量级上。现在用 20% 黑把键面压暗、文字颜色不动：
+    #   按下去是「键沉了一下」，而不是「键变成了蓝色」。
+    hilited_key_back_color: 0x33000000
+    hilited_key_text_color: 0xFF1A1A1A
+    hilited_key_symbol_color: 0x8C3C4043
     hilited_text_color: 0x3975CE
-    # ★ 按键不要底框：alpha=0 让键盘区域只剩背景图（GIF）本身。
-    #   之前是 0x66FFFFFF（白色 40%），键面看着像一格格圆角瓷砖。
-    #   可见性靠 key_text_color / key_symbol_color 的深色字压在图上。
+    # ★ 按键底：白色 20%。
+    #   上一版是 alpha=0（完全透明），字母直接浮在插画上——亮处（左下羽毛）勉强能读，
+    #   暗处（右下头发）就糊成一片。20% 只把字的对比度托起来，
+    #   远低于曾经 0x66FFFFFF（40%）那种「一格格圆角瓷砖」的程度。
     #   按下反馈仍由 hilited_key_back_color 提供，不受这里影响。
-    key_back_color: 0x00000000
-    # ★ 无边框：靠深色字与背景图自然分层，不再描边。
-    key_border_color: 0x00FFFFFF          # 无边框（alpha=0）
-    key_symbol_color: 0xF23C4043          # 角标：深灰(95%)，压在动图上仍要看得清
+    key_back_color: 0x40FFFFFF
+    key_border_color: 0x59FFFFFF          # 35% 白高光边：比键面亮一档，勾出形状但不遮图
+    key_symbol_color: 0x8C3C4043          # 角标：深灰(55%)，比中央字母轻一档，不再与字母抢戏
     key_text_color: 0xFF1A1A1A            # 字母：近黑不透明，保证可读性
     # 键盘底：写成**文件名**即为背景图，ColorManager 会去
     # <userDataDir>/backgrounds/<background_folder>/ 找它。
@@ -162,24 +184,29 @@ preset_color_schemes:
     preview_text_color: 0xFFFFFF
     shadow_color: 0x00000000
     text_color: 0x1A1A1A
-    text_back_color: 0xF2F3F5
+    text_back_color: 0xF7F8FA
 
   # ---- 深色 ----
   dark:
-    name: 深色/myime
-    author: myime
+    name: 深色/Azusa
+    author: Azusa
     back_color: 0x1F2124
     border_color: 0x332C2F33          # 键盘外框：调淡到 20%
     candidate_text_color: 0xE8EAED
     comment_text_color: 0x9AA0A6
-    hilited_candidate_back_color: 0x3975CE
-    hilited_candidate_text_color: 0xFFFFFF
+    # 深色底上淡蓝药丸要更浓（30%），文字用强调蓝，与 hilited_text_color 一致
+    hilited_candidate_back_color: 0x4D3975CE
+    hilited_candidate_text_color: 0x8AB4F8
     hilited_back_color: 0x2C3038
-    hilited_key_back_color: 0x3975CE
-    hilited_key_text_color: 0xFFFFFF
+    # 按下同理：实心灰键只提亮一档（30% 白），不刷成蓝块
+    hilited_key_back_color: 0x4DFFFFFF
+    hilited_key_text_color: 0xFFFFFFFF
     hilited_text_color: 0x8AB4F8
+    # 深色底是纯色 0x292C2F，不像浅色那样有插画要透，实心灰键本来就是对的：
+    # 底 41 + 键 60 = 1.46× 层次，接近 iOS 深色键盘（#1C1C1E / #3A3A3C = 2.07×）。
+    # 改成半透明白反而会把键面推到 94，比底亮 2.3×，发灰发飘。
     key_back_color: 0x3C4043
-    key_border_color: 0x002C2F33      # 无边框（alpha=0）
+    key_border_color: 0x002C2F33      # 不描边：实心键本身有边界
     key_symbol_color: 0x9AA0A6
     key_text_color: 0xE8EAED
     keyboard_back_color: 0x292C2F
@@ -193,7 +220,7 @@ preset_color_schemes:
   # ★★★ 自定义背景（浅色文字方案）：把 xxx.jpg 换成你自己的文件名 ★★★
   user_light:
     name: 自定义背景·浅
-    author: myime
+    author: Azusa
     # ---- 背景图：写文件名，可含子目录前缀 ----
     # keyboard_back_color: girl.jpg      # 例：<rime>/backgrounds/mybg/girl.jpg
     # candidate_back_color: girl.jpg
@@ -217,7 +244,7 @@ preset_color_schemes:
   # ★★★ 自定义背景（深色文字方案）：背景很暗时用这个 ★★★
   user_dark:
     name: 自定义背景·深
-    author: myime
+    author: Azusa
     keyboard_back_color: 0x00000000      # 占位；放图后改成文件名
     candidate_back_color: 0xE6000000
     # ---- 半透明蒙层：黑 55%，浅色字母压在暗背景上 ----
@@ -259,7 +286,7 @@ preset_keys:
   # 数字盘的空格。必须走预设键让「动作」带 label：数字盘 ascii_mode=1，
   # Key.getLabel 在 ASCII 模式下只认动作的 label，键上的 label 会被跳过；
   # 裸 space 动作没有 label 时兜底显示当前方案名（KeyAction.getLabel 的空格特例），
-  # 于是数字盘空格键上冒出「myime拼音」。
+  # 于是数字盘空格键上冒出「Azusa拼音」。
   Number_space: { label: 空格, send: space }
   # 剪贴板窗口。必须写 send: FUNCTION，KeyAction 解析预设键时只有
   # KeyCode.parse(send) 解不出 keycode、且 command 非空，才会落到
@@ -326,7 +353,7 @@ preset_keys:
   # ---- 编辑类 ----
   Shift_L: { label: '⇧', send: Shift_L, shift_lock: ascii_long }
   Return: { label: enter_labels, send: Return }
-  Return1: { label: Enter, send: Return }
+  Return1: { label: enter_labels, send: Return }   # 原来硬写 Enter，中文界面里孤立；改走与 Return 同一套应用感知文案
   BackSpace: { label: '⌫', repeatable: true, send: BackSpace }
   space: { repeatable: false, functional: false, send: space }
   Escape: { label: Esc, send: Escape }
@@ -360,7 +387,7 @@ preset_keyboards:
   # =========================================================================
   my_pinyin:
     name: 拼音26键
-    author: myime
+    author: Azusa
     ascii_mode: 0
     columns: -1               # -1 = 不按键数截断，只按权重(100)换行
     width: 10                # 单键默认宽度权重
@@ -444,7 +471,7 @@ preset_keyboards:
   # =========================================================================
   my_english:
     name: English
-    author: myime
+    author: Azusa
     ascii_mode: 1
     reset_ascii_mode: true
     columns: -1               # -1 = 不按键数截断，只按权重(100)换行
@@ -515,7 +542,7 @@ preset_keyboards:
     # =========================================================================
   symbols:
     name: 符号
-    author: myime
+    author: Azusa
     ascii_mode: 1
     columns: -1               # -1 = 不按键数截断，只按权重(100)换行
     width: 10
@@ -587,7 +614,7 @@ preset_keyboards:
     # =========================================================================
   symbols_cn:
     name: 中文
-    author: myime
+    author: Azusa
     ascii_mode: 1
     columns: -1               # -1 = 不按键数截断，只按权重(100)换行
     width: 10
@@ -659,7 +686,7 @@ preset_keyboards:
     # =========================================================================
   symbols_en:
     name: 英文
-    author: myime
+    author: Azusa
     ascii_mode: 1
     columns: -1               # -1 = 不按键数截断，只按权重(100)换行
     width: 10
@@ -731,7 +758,7 @@ preset_keyboards:
     # =========================================================================
   symbols_net:
     name: 网络
-    author: myime
+    author: Azusa
     ascii_mode: 1
     columns: -1               # -1 = 不按键数截断，只按权重(100)换行
     width: 10
@@ -803,7 +830,7 @@ preset_keyboards:
     # =========================================================================
   symbols_math:
     name: 数学
-    author: myime
+    author: Azusa
     ascii_mode: 1
     columns: -1               # -1 = 不按键数截断，只按权重(100)换行
     width: 10
@@ -875,7 +902,7 @@ preset_keyboards:
     # =========================================================================
   symbols_arrow:
     name: 箭头
-    author: myime
+    author: Azusa
     ascii_mode: 1
     columns: -1               # -1 = 不按键数截断，只按权重(100)换行
     width: 10
@@ -947,7 +974,7 @@ preset_keyboards:
     # =========================================================================
   symbols_num:
     name: 序号
-    author: myime
+    author: Azusa
     ascii_mode: 1
     columns: -1               # -1 = 不按键数截断，只按权重(100)换行
     width: 10
@@ -1022,7 +1049,7 @@ preset_keyboards:
     # =========================================================================
   number:
     name: 数字
-    author: myime
+    author: Azusa
     ascii_mode: 1
     columns: -1               # -1 = 不按键数截断，只按权重(100)换行
     width: 10
@@ -1048,7 +1075,7 @@ preset_keyboards:
     - { click: BackSpace, label: '⌫', width: 22 }
     # ---- 第 4 行 ----
     # 空格走 Number_space 预设键（动作带 label 空格）：数字盘 ascii_mode=1 时
-    # Key.getLabel 只认动作的 label，裸 space 会兜底显示方案名「myime拼音」。
+    # Key.getLabel 只认动作的 label，裸 space 会兜底显示方案名「Azusa拼音」。
     - { click: Keyboard_letter, label: '返回', width: 12 }
     - { click: Keyboard_symbols, label: '符', width: 22 }
     - { click: '0', label: '0', width: 22 }
