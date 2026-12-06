@@ -426,19 +426,6 @@ class InputView(
         loupe.updateAnchor(x - dX, top - dY, bottom - dY)
     }
 
-    /** 长按空格进入拖动模式时由 KeyView 调起。 */
-    fun showCursorLoupe() {
-        loupe.show()
-    }
-
-    fun hideCursorLoupe() {
-        loupe.hide()
-    }
-
-    fun refreshCursorLoupe() {
-        loupe.refresh()
-    }
-
     fun updateSelection(
         start: Int,
         end: Int,
