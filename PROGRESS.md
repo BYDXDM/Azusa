@@ -44,72 +44,41 @@
   键盘渲染正常，**点 `nihao` 出候选 `你好 你 里`**，中英切换双向、Shift 出大写、联想候选均正常。
 - 全量单测 353 用例 / 0 失败。详见 `ISSUE-ANALYSIS.md` §9。
 
+## 2026-12-06 键面自适应衬底（feat/adaptive-contrast）
 
----
+目标：键面全透明的主题里字母直接浮在背景插画上，暗处看不清 → 在键面**底下**垫一层按当地背景亮度算出来的半透明黑/白，只垫不改色。
 
-# PROGRESS — perf/clean（分支 feat/perf-clean，基线 develop @ ab82f787）
+改动：
+- `data/theme/AdaptiveContrast.kt`（新）：纯算术（衬底 ARGB、缩略图 3x3 采样、inSampleSize），不引用 Android 类以便 JVM 单测。
+- `data/theme/ColorManager.kt`：解码背景缩略图，按主题开关算每个键的衬底。
+- `ime/keyboard/KeyView.kt`：在键面背景与文字之间画衬底（键底色/按下态/颜色缓存都没动）。
+- `ime/keyboard/KeyboardView.kt`：把键盘尺寸交给 KeyView 做坐标换算。
+- `data/theme/model/GeneralStyle.kt`：新增 `adaptive_key_contrast`，字段 / decode / KNOWN_KEYS 三处同步。
+- `assets/shared/trime.yaml`：style 下新增 `adaptive_key_contrast: 1.0`。
+- `test/.../AdaptiveContrastTest.kt`（新）。
 
-## 任务与地界
-- 目标：ColorUtils 正则常量化、CursorLoupeUi 去掉 O(n²) 重算、删三查皆空的死代码。
-- 只改：ColorUtils.kt、CursorLoupeUi.kt、复核确认无人引用的文件；未动 KeyView/KeyboardView/ColorManager/GeneralStyle/assets/shared/TrimeInputMethodService/ai。
-- 开工前 `git status` 干净；`git rev-parse --short HEAD` = ab82f787。
+构建口径：`.\.\gradlew.bat :app:assembleDebug -PbuildABI=arm64-v8a` 通过即算过。不带该参数时本机必失败于
+`app/src/main/jni/librime/plugins/librime-lua/thirdparty/lua5.4/liolib.c:706:8: error: call to undeclared function 'fseeko'`
+（NDK r27+ 不再给 32 位 ABI 提供 fseeko；默认 ABI 集合见 `build-logic/convention/src/main/kotlin/Versions.kt:9` 的四个 ABI，
+CI 用 `BUILD_ABI: arm64-v8a` 只出真机 ABI，见 `.github/workflows/build-fork.yml:47`）。属既有环境问题，本次不改构建配置。
 
-## 基线（改前）
-- `./gradlew.bat :app:testDebugUnitTest` → BUILD SUCCESSFUL in 2m 41s。
-- 测试报告：51 个 suite / **502 用例 / skipped 0 / failures 0 / errors 0**。
+测试：`:app:testDebugUnitTest` 52 个 XML / 514 用例 / 0 skipped（与基线一致）。
 
-## 改动 1：ColorUtils.kt（正则只编一次）
-- 改前 `ColorUtils.kt:18`：`colorString.replace("^#|^0x".toRegex(), "")` —— 每次调用都重新编译正则，而 `parseColor` 在主题取色/加载路径上被反复调用（调用点：ColorManager.kt:195,197,226、ColorTable.kt:117、ThemeDiagnostics.kt:414、ThemeScope.kt:28）。
-- 改后：对象内 `private val colorPrefix = Regex("^#|^0x")`，第 18 行 `colorString.replace(colorPrefix, "")`。
-- 行为不变：同一 pattern、同大小写敏感、同样只替换开头一处。
+试错记录（同一处连试 3 次不成就换做法）：
+- `adb exec-out screencap -p > x.png` 在 PowerShell 下写出 UTF-16，PNG 直接损坏 → 改用 `screencap -p /sdcard/x.png` + `adb pull`。
+- 短信 app 的会话输入框点不中（uiautomator 报 `bounds=[0,0][0,0]`，未布局），换 3 个坐标都弹不出键盘 → 改用系统设置的搜索框（`android:id/search_bar` bounds=`[36,477][1044,645]`）。
+- 装包更新后输入法服务不再自 bind（`mBoundToMethod=false`，`ime set` 也无效）→ 先 `am start` 一次应用主界面把进程拉起来，绑定即恢复。
+- 设备端 `shared/` 会被 `DataManager.sync()` 按 assets 校验和覆盖，改设备上的 trime.yaml 无效 → 1.0 / 0.0 只能靠两个 APK 切换。
 
-## 改动 2：CursorLoupeUi.kt（O(n²) → O(log n) + 缓存）
-- 改前（`CursorLoupeUi.onDraw`，基线 205-209 行）：`while (beforeShown.isNotEmpty() && textPaint.measureText(beforeShown) > half - pad * 2) { beforeShown = beforeShown.substring(1) }` —— 每砍 1 个字就重量一次剩下的整段宽度，最坏 O(n) 次 measureText，字符串拼接 O(n²)；拖动光标时 onDraw 每帧都重跑。
-- 改后：`val beforeShown = beforeFitter.get(beforeText, half - pad * 2)`；`fitSuffix()` 对「后缀起点下标」二分（最坏 O(log n) 次 measureText），`FittedTextCache` 以 (text, limit) 为键缓存，命中时 measureText 次数 = 0。
-- 视觉不变：后缀裁剪结果与旧实现逐字一致（单测用 8 组文本 × 8 个 limit 与旧 naive 实现全等断言）。
-- 量宽次数（单测实测，`app/src/test/java/com/osfans/trime/ime/keyboard/CursorLoupeFitSuffixTest.kt`）：
+## 2026-12-06 11:45 收尾：真机取证改用内置「测试输入」面板
 
-  | 文本长度 n | 旧实现 naive | 新实现 fitSuffix |
-  |---|---|---|
-  | 8 | 6 | 4 |
-  | 16 | 14 | 5 |
-  | 32 | 30 | 6 |
-  | 64 | 62 | 7 |
-
-- 拖动场景：60 帧静止重画只量宽 5 次（第一帧 5 次，之后命中缓存 0 次）；正文换一格才重新裁剪。
-- 微基准（JVM，200000 次调用）：naive 80 ms → fitSuffix 43 ms。
-- 测试：新增 5 个用例，`--tests com.osfans.trime.ime.keyboard.CursorLoupeFitSuffixTest` → BUILD SUCCESSFUL，XML tests=5 skipped=0 failures=0（日志 D:\ai\work\ime-goals\perf-clean-tmp\loupe-test.log）。
-
-## 改动 3：死代码删除（DELETED.md 有逐条三查输出）
-删了 5 组、净删 184 行（含连带无人用的成员/import）：
-1. Keyboard.kt：`getNearestKeys` + 只被它调用的 `computeNearestNeighbors`/`gridNeighbors`/`proximityThreshold`/`mCellWidth`/`mCellHeight`/`keyWidth` + companion 的 `GRID_*`/`SEARCH_DISTANCE` + `kotlin.math.pow`。
-2. RimeDaemon.kt：`restartRime` + `restartId`。
-3. InputView.kt：`showCursorLoupe`/`hideCursorLoupe`/`refreshCursorLoupe` 三个包装（KeyView 走的是 `keyboardView.loupe` 直接调用）。
-4. Drawable.kt：`borderlessRippleDrawable`/`pressHighlightDrawable`/`circlePressHighlightDrawable`/`borderDrawable`（两个重载）+ 5 个 import。
-5. Exception.kt：`errorArg`/`errorRuntime`。
-复核命令与命中数见 DELETED.md；三查（全仓符号 / 字符串·反射·xml 注册名 / res+Manifest+jni+assets+tools）全空才删。
-
-### 删除时踩到的一处「测试即引用」（已回退，重要）
-- 第一次连 `RimeDaemon.sendNotification` 一起删了（它确实只被 `restartRime` 调用），结果全套 507 用例里唯一失败的就是它：
-  `DeferredStopPolicyTest > RimeDaemon 在启动完成时复核挂起的停止请求 FAILED → java.lang.StringIndexOutOfBoundsException at DeferredStopPolicyTest.kt:112`。
-- 原因：`DeferredStopPolicyTest.kt:108-115` 是扫源码文本的结构测试，它从 `init {` 切到 `private inline fun sendNotification` 再断言片段里有 `stateFlow.collect` / `DeferredStopPolicy.shouldStopOnReady`；函数一删，`indexOf` 返回 -1，`substring` 直接抛。
-- 处置：回退 `sendNotification`（连同 `NotificationCompat`/`notificationManager` 两个 import），只留 `restartRime`/`restartId` 的删除；DELETED.md 记「测试锚点引用 → 存疑保留」。不改那个测试：它不在任务书地界里。
-
-## 收尾验证（都在 feat/perf-clean 工作树上实跑）
-- `:app:assembleDebug :app:testDebugUnitTest -PbuildABI=arm64-v8a` → **BUILD SUCCESSFUL**，APK `app/build/outputs/apk/debug/trime-arm64-v8a-debug.apk` 24.3 MB（日志 D:\ai\work\ime-goals\perf-clean-tmp\final-green.log）。
-- 测试报告 HTML：**507 tests / 0 failures / 0 skipped**（基线 502 → +5 全是新增的 loupe 单测；没删任何测试用例，skipped 仍为 0）。
-- `spotlessCheck --rerun-tasks` → BUILD SUCCESSFUL（6 tasks executed，日志 D:\ai\work\ime-goals\perf-clean-tmp\spotless-rerun.log）。
-- 坑 1：`assembleDebug` 与 `spotlessCheck` 放同一次调用会撞仓库自带的 Gradle 校验错误（`:spotlessKotlin` 用了 `:app:installOpenCCData` 的输出却没声明依赖；根 build.gradle.kts:18 的 target 是 `**/*.kt`，把 app/build 下的生成文件也扫进来了）。分开跑即可，与本次改动无关。
-- 坑 2：`BUILD_ABI` 必须给 `arm64-v8a`。不打这个参数时 `:app:buildCMakeDebug[armeabi-v7a]` 会挂：`liolib.c:706:8: error: call to undeclared function 'fseeko'`。这是仓库自带已知问题（.github/workflows/build-fork.yml:47 固定 `BUILD_ABI: arm64-v8a`，:62 注释写明 NDK r27+ 下 liolib.c 的 fseeko/ftello 报错），与本次改动无关：submodule 无 drift，diff 里没有任何 C/C++/CMake 文件。
-
-## 反向验证（证明三查真的会报错）
-- 挑「存疑保留」的 `app/src/main/java/com/osfans/trime/util/NaiveDustman.kt`（被 `SchemaListFragment.kt:15,27` 直接 new），临时删掉后 `:app:compileDebugKotlin` → **BUILD FAILED**：
-  ```
-  e: file:///D:/ai/work/wt-clean/app/src/main/java/com/osfans/trime/ui/main/settings/schema/SchemaListFragment.kt:15:30 Unresolved reference 'NaiveDustman'.
-  e: file:///D:/ai/work/wt-clean/app/src/main/java/com/osfans/trime/ui/main/settings/schema/SchemaListFragment.kt:27:27 Unresolved reference 'NaiveDustman'.
-  ```
-  （日志 D:\ai\work\ime-goals\perf-clean-tmp\reverse-verify.log）
-- 贴完立刻 `git checkout -- app/src/main/java/com/osfans/trime/util/NaiveDustman.kt` 还原，`git status --short` 对该文件为空。
-
-## 环境副作用（不是本次改动，收尾已还原）
-- 每次构建 `syncRimeSharedData` 都会把 `app/data/rime/*` 镜像进 `app/src/main/assets/shared/`，把 `app/src/main/assets/shared/luna_pinyin.dict.yaml` 从 669063 行改写成 70842 行。任务书禁止动 assets/shared/，收尾 `git checkout --` 还原，不提交。
+- 设备测试统一用内置「测试输入」面板（MainActivity 工具栏第三个图标 → TestInputPanel），不打开外部 app。
+- 交付截图（同一台 EAT0220316001355，1080x2340，同一屏同一背景）：
+  - `shots/panel-1.0.png` = APK `D:\ai\work\ime-goals\out\trime-contrast-1.0.apk`
+  - `shots/panel-0.0.png` = APK `D:\ai\work\ime-goals\out\trime-contrast-0.0.apk`
+  - 对照图 `shots/cmp-panel.png`（左 1.0 / 右 0.0，y1580 起裁切）、放大图 `shots/zoom-panel.png`（x520-1000,y1600-2000 2x，上 1.0 / 下 0.0）。
+- 键盘区（y>=1580）平均绝对差 16.19；按 0.0 侧亮度分箱（1.0 - 0.0）：112-127 +55.1、128-143 +32.0、144-159 +23.4、160-175 +15.2、176-191 +5.0、192-207 +1.8、240-255 -11.1（极亮段与负值受动图帧差影响，preview.gif 是动图）。
+- 视觉结论：1.0 键面被均匀垫白，睫毛/瞳孔/羽毛等深色细节被压下去，字母干净；0.0 的深色睫毛与瞳孔直接穿过 J/H 一带的字形，可读性明显下降。
+- 已修（2026-12-06 12:1x）：自定义背景（`<主题>.custom.yaml` 的 style patch）下 1.0 与 0.0 键面像素完全相同，说明衬底采样到的图与实际画出来的图不是同一张。根因：`ColorManager.keyboardBackgroundThumbnail()` 只从 `colorTable` 取 `KEYBOARD_BACKGROUND`，而实际绘制走 `InputView.kt:182 scope.drawable("keyboard_background")`，后者在色表条目为 `None`/缺失时会回退到 colors 链（`ColorTable.resolveRaw`）。修法：新增 `keyboardBackgroundImageValue()`，按 `resolveDrawable` 的同一顺序解析——先 `ColorTable.Value.Image`，否则走 colors 链，只有确实是图片值才解码。改后 `:app:assembleDebug` 与 52 个 XML / 514 用例全绿；自定义背景的真机对照未重跑，属待补验证项。
+- 风格检查：`.\.\gradlew.bat spotlessApply` 已跑（新增文件补 SPDX 头），`spotlessCheck` 通过；`spotlessCheck` 只注册在根工程，`:app:spotlessCheck` 不存在。
+- 设备清理：push 的 `split.png` / `darkdemo.png` / `trime.custom.yaml` 已删，默认输入法还原为 `com.osfans.trime`。
