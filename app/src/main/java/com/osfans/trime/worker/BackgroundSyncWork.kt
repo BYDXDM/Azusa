@@ -12,10 +12,9 @@ import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
+import com.osfans.trime.core.data.UserDataManager
 import com.osfans.trime.daemon.RimeDaemon
 import com.osfans.trime.data.prefs.AppPrefs
-import com.osfans.trime.data.sync.ExternalSyncFallback
-import com.osfans.trime.data.sync.RimeDataSync
 import timber.log.Timber
 import java.util.concurrent.TimeUnit
 
@@ -37,22 +36,17 @@ class BackgroundSyncWork(
         if (!enable) {
             return Result.failure()
         }
-        if (RimeDataSync.usesExternalSync(applicationContext) &&
-            !RimeDataSync.hasExternalAccess(applicationContext)
-        ) {
-            ExternalSyncFallback.fallbackToAppStorage(applicationContext)
-        }
-        if (!RimeDataSync.isStorageAvailable(applicationContext)) {
+        if (!UserDataManager.isStorageAvailable()) {
             Timber.w("Background sync skipped: storage not available")
             return Result.retry()
         }
-        val rime = RimeDaemon.createSession(javaClass.name)
+        val rime = RimeDaemon.connect(javaClass.name)
         try {
             lastSyncStatus = rime.runOnReady { syncUserData() }
             lastSyncTime = System.currentTimeMillis()
             return if (lastSyncStatus) Result.success() else Result.retry()
         } finally {
-            RimeDaemon.destroySession(javaClass.name)
+            RimeDaemon.disconnect(javaClass.name)
         }
     }
 
@@ -78,7 +72,9 @@ class BackgroundSyncWork(
             context: Context,
             policy: ExistingPeriodicWorkPolicy,
         ) {
-            val instance = WorkManager.getInstance(context.applicationContext)
+            // WorkManager is initialized on demand by TrimeApplication (a Configuration.Provider).
+            // Calling WorkManager.initialize() here would throw if it is already initialized.
+            val instance = WorkManager.getInstance(context)
             if (!enable) {
                 instance.cancelUniqueWork(PERIODIC_BACKGROUND_SYNC_KEY)
                 Timber.i("BackgroundSyncWork canceled!")

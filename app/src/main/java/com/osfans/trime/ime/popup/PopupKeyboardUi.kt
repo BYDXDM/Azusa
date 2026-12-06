@@ -10,16 +10,15 @@ import android.graphics.PorterDuffColorFilter
 import android.graphics.Rect
 import android.graphics.drawable.GradientDrawable
 import android.view.ViewOutlineProvider
+import android.widget.Space
 import androidx.appcompat.widget.AppCompatImageView
 import androidx.core.view.isVisible
 import com.mikepenz.iconics.IconicsDrawable
 import com.mikepenz.iconics.utils.sizeDp
-import com.osfans.trime.data.theme.FontManager
-import com.osfans.trime.data.theme.KeyActionManager
 import com.osfans.trime.data.theme.Theme
 import com.osfans.trime.data.theme.ThemeScope
 import com.osfans.trime.ime.core.AutoScaleTextView
-import com.osfans.trime.ime.keyboard.KeyboardWindow
+import com.osfans.trime.ime.keyboard.KeyboardPage
 import com.osfans.trime.ime.keyboard.isIconFont
 import com.osfans.trime.ime.keyboard.toIconName
 import splitties.dimensions.dp
@@ -32,8 +31,6 @@ import splitties.views.dsl.core.matchParent
 import splitties.views.dsl.core.verticalLayout
 import splitties.views.dsl.core.view
 import splitties.views.gravityCenter
-import splitties.views.gravityEnd
-import splitties.views.gravityStart
 import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.roundToInt
@@ -67,14 +64,16 @@ class PopupKeyboardUi(
     private val labels: List<String>,
 ) : PopupContainerUi(ctx, scope, outerBounds, triggerBounds, onDismissSelf) {
 
-    class PopupKeyUi(override val ctx: Context, private val scope: ThemeScope, val text: String) : Ui {
-        private val theme: Theme get() = scope.theme
+    val theme: Theme get() = scope.theme
+
+    inner class PopupKeyUi(val text: String) : Ui {
+        override val ctx: Context = this@PopupKeyboardUi.ctx
 
         val textView = view(::AutoScaleTextView) {
             scaleMode = AutoScaleTextView.Mode.Proportional
-            textSize = theme.generalStyle.popupTextSize
+            textSize = theme.style.popupTextSize
             setTextColor(scope.colors.popupTextColor)
-            typeface = FontManager.getTypeface("POPUP_FONT")
+            typeface = theme.fonts.popup
         }
 
         val imageView = view(::AppCompatImageView) {}
@@ -98,7 +97,7 @@ class PopupKeyboardUi(
             if (text.isIconFont) {
                 imageView.setImageDrawable(
                     IconicsDrawable(ctx, text.toIconName()).apply {
-                        sizeDp = theme.generalStyle.popupTextSize.toInt()
+                        sizeDp = theme.style.popupTextSize.toInt()
                         colorFilter = PorterDuffColorFilter(scope.colors.popupTextColor, PorterDuff.Mode.SRC_IN)
                     },
                 )
@@ -132,7 +131,7 @@ class PopupKeyboardUi(
     init {
         val keyCount: Float = keys.size.toFloat()
         rowCount = ceil(keyCount / 5).toInt()
-        columnCount = (keyCount / rowCount).roundToInt()
+        columnCount = ceil(keyCount / rowCount).toInt()
 
         focusRow = 0
         focusColumn = calcInitialFocusedColumn(columnCount, keyWidth, outerBounds, triggerBounds)
@@ -196,16 +195,10 @@ class PopupKeyboardUi(
             if (label.length == 1 && label[0].code < 128) {
                 label
             } else {
-                KeyActionManager.getAction(label).getLabel(KeyboardWindow.currentKeyboard).let {
-                    when {
-                        it.isIconFont -> it
-                        it.isNotEmpty() -> String(Character.toChars(it.codePointAt(0)))
-                        else -> ""
-                    }
-                }
+                theme.resolveAction(label).getLabel(KeyboardPage.currentKeyboard)
             }
 
-        PopupKeyUi(ctx, scope, displayLabel)
+        PopupKeyUi(displayLabel)
     }
 
     init {
@@ -223,14 +216,7 @@ class PopupKeyboardUi(
                 horizontalLayout row@{
                     for (j in 0 until columnCount) {
                         val keyUi = keyUis.getOrNull(order[j])
-                        if (keyUi == null) {
-                            // align columns to right (end) when first column is empty, eg.
-                            // |   | 6 | 5 | 4 |(no free space)
-                            // | 3 | 2 | 1 | 0 |(no free space)
-                            gravity = if (j == 0) gravityEnd else gravityStart
-                        } else {
-                            add(keyUi.root, lParams(keyWidth, keyHeight))
-                        }
+                        add(keyUi?.root ?: Space(ctx), lParams(keyWidth, keyHeight))
                     }
                 },
                 lParams(width = matchParent),

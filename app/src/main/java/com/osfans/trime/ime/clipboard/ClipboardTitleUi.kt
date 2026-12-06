@@ -29,7 +29,7 @@ class ClipboardTitleUi(override val ctx: Context, private val scope: ThemeScope)
 
     val deleteAllButton = ToolButton(ctx, R.drawable.ic_baseline_delete_sweep_24, scope)
 
-    private val size = theme.generalStyle.effectiveCandidateBarHeight
+    private val size = theme.style.effectiveCandidateBarHeight
 
     override val root = constraintLayout {
         add(

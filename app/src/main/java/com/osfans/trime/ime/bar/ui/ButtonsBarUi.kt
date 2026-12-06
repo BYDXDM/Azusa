@@ -35,7 +35,7 @@ class ButtonsBarUi(
 
     val firstButton: ToolButton?
 
-    private val defaultButtonSize = theme.generalStyle.effectiveCandidateBarHeight
+    private val defaultButtonSize = theme.style.effectiveCandidateBarHeight
 
     private fun toolButton(
         buttonConfig: ToolBar.Button?,

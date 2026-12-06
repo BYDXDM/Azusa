@@ -17,10 +17,7 @@ import android.graphics.drawable.GradientDrawable
 import android.view.KeyEvent
 import com.mikepenz.iconics.IconicsDrawable
 import com.mikepenz.iconics.utils.sizeDp
-import com.osfans.trime.daemon.RimeDaemon
-import com.osfans.trime.data.prefs.AppPrefs
-import com.osfans.trime.data.theme.FontManager
-import com.osfans.trime.data.theme.KeyActionManager
+import com.osfans.trime.data.theme.Theme
 import com.osfans.trime.ime.core.TrimeInputMethodService
 import com.osfans.trime.ime.popup.PopupAction
 import com.osfans.trime.ime.popup.PopupDelegate
@@ -28,11 +25,11 @@ import com.osfans.trime.util.isAsciiPrintable
 import com.osfans.trime.util.sp
 import splitties.bitflags.hasFlag
 import splitties.dimensions.dp
-import timber.log.Timber
 
 @SuppressLint("ClickableViewAccessibility", "ViewConstructor")
 class KeyView(
     context: Context,
+    private val theme: Theme,
     private val key: Key,
     private val keyboard: Keyboard,
     private val keyboardView: KeyboardView,
@@ -44,8 +41,6 @@ class KeyView(
 
     private val popup: PopupDelegate
         get() = keyboardView.popup
-
-    private val rime get() = RimeDaemon.getFirstSessionOrNull()!!
 
     private val deletedTextBuffer = ArrayDeque<String>()
 
@@ -74,17 +69,19 @@ class KeyView(
 
     private val cachedLocation = intArrayOf(0, 0)
     private val cachedBounds = Rect()
-    private var boundsValid = false
 
-    val bounds: Rect
-        get() = cachedBounds.also {
-            if (!boundsValid) updateBounds()
-        }
+    private val labelFontMetrics = Paint.FontMetrics()
+    private var labelMetricsSize = Float.NaN
+    private val symbolFontMetrics = Paint.FontMetrics()
+    private var symbolMetricsSize = Float.NaN
+    private var cachedSymbolText: String? = null
+    private var cachedSymbolLines: List<String> = emptyList()
+    private var iconColorFilter: PorterDuffColorFilter? = null
+    private var iconColorFilterColor = 0
 
     fun updateBounds() {
         val (x, y) = cachedLocation.also { getLocationInWindow(it) }
         cachedBounds.set(x + key.extraWidthLeft, y, x + width - key.extraWidthRight, y + height)
-        boundsValid = true
     }
 
     init {
@@ -106,13 +103,12 @@ class KeyView(
         }
 
         onRelease = { behavior, isFromLongPress ->
-            Timber.d("KeyView release: label=${key.getLabel()}, behavior=$behavior, fromLongPress=$isFromLongPress")
             if (isFromLongPress) {
                 if (hasPopup) {
                     val triggerAction = PopupAction.TriggerAction(id)
                     popup.listener.onPopupAction(triggerAction)
                     triggerAction.outAction?.let { action ->
-                        keyboardActionListener.onAction(KeyActionManager.getAction(action))
+                        keyboardActionListener.onAction(theme.resolveAction(action))
                         dismissPopupPreview()
                     }
                     setPressedState(false)
@@ -173,8 +169,8 @@ class KeyView(
         onSlide = { delta, _, _ ->
             if (isSlideCursor) {
                 when {
-                    delta > 0 -> keyboardActionListener.onAction(KeyActionManager.getAction("Right"))
-                    delta < 0 -> keyboardActionListener.onAction(KeyActionManager.getAction("Left"))
+                    delta > 0 -> keyboardActionListener.onAction(theme.resolveAction("Right"))
+                    delta < 0 -> keyboardActionListener.onAction(theme.resolveAction("Left"))
                 }
                 if (delta != 0) loupe?.refresh()
             } else if (isSlideDelete) {
@@ -257,8 +253,6 @@ class KeyView(
     }
 
     private fun processKeyAction(action: KeyAction, behavior: KeyBehavior) {
-        Timber.d("processKeyAction: label=${key.getLabel()}, code=${action.code}, type=$behavior")
-
         if (action.isModifierKey) {
             if (action.modifierKeyOnMask == KeyEvent.META_SHIFT_ON) {
                 // Shift 走三态循环：默认 → 单次大写 → 大写锁定 → 默认
@@ -297,7 +291,7 @@ class KeyView(
         if (popupKeys.isEmpty()) return
 
         popup.listener.onPopupAction(
-            PopupAction.ShowKeyboardAction(id, popupKeys, bounds),
+            PopupAction.ShowKeyboardAction(id, popupKeys, popupBounds()),
         )
     }
 
@@ -309,8 +303,18 @@ class KeyView(
             } else {
                 String(Character.toChars(previewText.codePointAt(0)))
             }
-            popup.listener.onPopupAction(PopupAction.PreviewAction(id, context, bounds))
+            popup.listener.onPopupAction(PopupAction.PreviewAction(id, context, popupBounds()))
         }
+    }
+
+    /**
+     * Refreshes the bounds instead of reusing the last popup position: moving
+     * the floating card translates an ancestor without laying the keys out
+     * again.
+     */
+    private fun popupBounds(): Rect {
+        updateBounds()
+        return cachedBounds
     }
 
     private fun dismissPopupPreview() {
@@ -328,11 +332,6 @@ class KeyView(
             resolveSize(desiredWidth, widthMeasureSpec),
             resolveSize(desiredHeight, heightMeasureSpec),
         )
-    }
-
-    override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
-        super.onLayout(changed, left, top, right, bottom)
-        boundsValid = false
     }
 
     override fun onDraw(canvas: Canvas) {
@@ -455,14 +454,17 @@ class KeyView(
             textPaint.apply {
                 color = textColor
                 this.textSize = textSize
-                typeface = FontManager.getTypeface("key_font")
+                typeface = theme.fonts.key
                 clearShadowLayer()
             }
 
             val centerX = (width - paddingLeft - paddingRight) / 2f + paddingLeft
             val centerY = (height - paddingTop - paddingBottom) / 2f + paddingTop
-            val fontMetrics = textPaint.fontMetrics
-            val adjustmentY = -(fontMetrics.ascent + fontMetrics.descent) / 2f
+            if (labelMetricsSize != textSize) {
+                textPaint.getFontMetrics(labelFontMetrics)
+                labelMetricsSize = textSize
+            }
+            val adjustmentY = -(labelFontMetrics.ascent + labelFontMetrics.descent) / 2f
 
             canvas.drawText(label, centerX + sp(key.keyTextOffsetX), centerY + adjustmentY + sp(key.keyTextOffsetY), textPaint)
         }
@@ -479,19 +481,22 @@ class KeyView(
     ) {
         val halfSize = size / 2
 
-        val cmdName = iconName.toIconName()
-        val icon = if (cachedIconName == cmdName) {
+        val icon = if (cachedIconName == iconName) {
             cachedIcon!!
         } else {
-            IconicsDrawable(context, cmdName).apply {
+            IconicsDrawable(context, iconName.toIconName()).apply {
                 sizeDp = size
             }.also {
                 cachedIcon = it
-                cachedIconName = cmdName
+                cachedIconName = iconName
             }
         }
 
-        icon.colorFilter = PorterDuffColorFilter(color, PorterDuff.Mode.SRC_IN)
+        if (iconColorFilterColor != color || iconColorFilter == null) {
+            iconColorFilter = PorterDuffColorFilter(color, PorterDuff.Mode.SRC_IN)
+            iconColorFilterColor = color
+        }
+        icon.colorFilter = iconColorFilter
 
         val centerX = (width - paddingLeft - paddingRight) / 2f + paddingLeft + sp(offsetX)
 
@@ -525,11 +530,19 @@ class KeyView(
             symbolPaint.apply {
                 color = textColor
                 this.textSize = textSize
-                typeface = FontManager.getTypeface("symbol_font")
+                typeface = theme.fonts.symbol
             }
 
-            val lines = text.split("\n")
-            val fontMetrics = symbolPaint.fontMetrics
+            if (cachedSymbolText != text) {
+                cachedSymbolLines = text.split("\n")
+                cachedSymbolText = text
+            }
+            val lines = cachedSymbolLines
+            if (symbolMetricsSize != textSize) {
+                symbolPaint.getFontMetrics(symbolFontMetrics)
+                symbolMetricsSize = textSize
+            }
+            val fontMetrics = symbolFontMetrics
             val lineHeight = fontMetrics.descent - fontMetrics.ascent
             val totalHeight = lineHeight * lines.size
 

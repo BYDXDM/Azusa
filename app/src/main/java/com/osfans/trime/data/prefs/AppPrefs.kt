@@ -8,13 +8,16 @@ package com.osfans.trime.data.prefs
 import android.content.Context
 import android.content.SharedPreferences
 import androidx.annotation.Keep
+import androidx.core.content.edit
+import androidx.preference.PreferenceManager
 import com.osfans.trime.R
-import com.osfans.trime.data.sync.DataStorageMode
+import com.osfans.trime.core.data.DataStorageMode
 import com.osfans.trime.ime.candidates.compact.CompactCandidateMode
 import com.osfans.trime.ime.candidates.popup.PopupCandidatesLayout
 import com.osfans.trime.ime.candidates.popup.PopupCandidatesMode
 import com.osfans.trime.ime.composition.PopupPosition
 import com.osfans.trime.ime.core.InlinePreeditMode
+import com.osfans.trime.ime.keyboard.FloatingKeyboardPrefs
 import com.osfans.trime.util.InputMethodUtils
 import com.osfans.trime.util.appContext
 import java.lang.ref.WeakReference
@@ -43,6 +46,7 @@ class AppPrefs(
     val general = General(shared).register()
     val profile = Profile(shared).register()
     val keyboard = Keyboard(shared).register()
+    val floatingKeyboard = registerProvider(::FloatingKeyboardPrefs)
     val candidates = Candidates(shared).register()
     val clipboard = Clipboard(shared).register()
     val advanced = Advanced(shared).register()
@@ -95,11 +99,21 @@ class AppPrefs(
             const val ASCII_SWITCH_TIPS = "ascii_switch_tips"
             const val INLINE_SUGGESTIONS = "inline_suggestions"
             const val PREFERRED_VOICE_INPUT = "preferred_voice_input"
+            const val SHARED_INPUT_STATE = "shared_input_state"
+        }
+
+        enum class SharedInputState(override val stringRes: Int) : PreferenceDelegateEnum {
+            GLOBAL(R.string.shared_input_state_global),
+            PER_APP(R.string.shared_input_state_per_app),
+            ;
+
+            fun isPerApp() = this == PER_APP
         }
 
         val inlinePreeditMode = enum(R.string.inline_preedit_mode, INLINE_PREEDIT_MODE, InlinePreeditMode.DISABLE)
         val asciiSwitchTips = switch(R.string.ascii_switch_tips, ASCII_SWITCH_TIPS, true)
         val inlineSuggestions = switch(R.string.inline_suggestions, INLINE_SUGGESTIONS, true)
+        val sharedInputState = enum(R.string.shared_input_state, SHARED_INPUT_STATE, SharedInputState.GLOBAL)
 
         val preferredVoiceInput = list(
             R.string.preferred_voice_input,
@@ -440,13 +454,10 @@ class AppPrefs(
             const val PERIODIC_BACKGROUND_SYNC_INTERVAL = "periodic_background_sync_interval"
             const val LAST_BACKGROUND_SYNC_STATUS = "last_background_sync_status"
             const val LAST_BACKGROUND_SYNC_TIME = "last_background_sync_time"
-            const val USER_DB_MIGRATED = "profile_user_db_migrated"
         }
 
         val dataStorageMode = enum(R.string.data_storage_mode, DATA_STORAGE_MODE, DataStorageMode.EXTERNAL_SYNC)
         val externalRimeTreeUri = string(EXTERNAL_RIME_TREE_URI, "")
-        val externalRimeDisplayName = string(EXTERNAL_RIME_DISPLAY_NAME, "")
-        val userDbMigrated = bool(USER_DB_MIGRATED, false)
         val periodicBackgroundSync = bool(PERIODIC_BACKGROUND_SYNC, false)
         val periodicBackgroundSyncInterval = int(PERIODIC_BACKGROUND_SYNC_INTERVAL, 30)
         val lastBackgroundSyncStatus = bool(LAST_BACKGROUND_SYNC_STATUS, false)
@@ -464,6 +475,7 @@ class AppPrefs(
             const val CLIPBOARD_SUGGESTION = "clipboard_suggestion"
             const val CLIPBOARD_SUGGESTION_TIMEOUT = "clipboard_suggestion_timeout"
             const val CLIPBOARD_RETURN_AFTER_PASTE = "clipboard_return_after_paste"
+            const val CLIPBOARD_MASK_SENSITIVE = "clipboard_mask_sensitive"
         }
         val clipboardListening = switch(R.string.clipboard_listening, CLIPBOARD_LISTENING, true)
         val clipboardLimit = int(
@@ -501,6 +513,11 @@ class AppPrefs(
             CLIPBOARD_RETURN_AFTER_PASTE,
             true,
         ) { clipboardListening.getValue() }
+        val clipboardMaskSensitive = switch(
+            R.string.clipboard_mask_sensitive,
+            CLIPBOARD_MASK_SENSITIVE,
+            true,
+        ) { clipboardListening.getValue() }
     }
 
     class Advanced(
@@ -530,5 +547,22 @@ class AppPrefs(
             IGNORE_SYSTEM_GESTURE_INSETS,
             false,
         )
+    }
+
+    fun syncToDeviceEncryptedStorage() {
+        val ctx = appContext.createDeviceProtectedStorageContext()
+        val sp = PreferenceManager.getDefaultSharedPreferences(ctx)
+        sp.edit {
+            listOf(
+                keyboard,
+                floatingKeyboard,
+                candidates,
+                clipboard,
+            ).forEach { category ->
+                category.preferenceDelegates.forEach {
+                    it.value.putValueTo(this@edit)
+                }
+            }
+        }
     }
 }

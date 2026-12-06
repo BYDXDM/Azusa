@@ -6,13 +6,12 @@
 package com.osfans.trime.core
 
 import com.osfans.trime.BuildConfig
+import com.osfans.trime.BuildConfig
 import com.osfans.trime.ai.AutoLearnEnglish
-import com.osfans.trime.data.base.DataManager
+import com.osfans.trime.core.data.DataManager
+import com.osfans.trime.core.data.UserDataManager
 import com.osfans.trime.data.opencc.OpenCCDictManager
 import com.osfans.trime.data.prefs.AppPrefs
-import com.osfans.trime.data.sync.ExternalSyncFallback
-import com.osfans.trime.data.sync.RimeDataSync
-import com.osfans.trime.data.sync.RimeStartupGate
 import com.osfans.trime.ime.core.InlinePreeditMode
 import com.osfans.trime.ime.text.EnglishCorrector
 import com.osfans.trime.util.appContext
@@ -24,6 +23,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import timber.log.Timber
@@ -61,6 +62,24 @@ class Rime :
     override var paging: Boolean = false
         private set
 
+    private val sharedInputState by AppPrefs.defaultInstance().general.sharedInputState
+
+    /**
+     * Client app the IME last asked for, null for the shared state. Kept across
+     * a maintenance round so the session can be restored once Rime is usable.
+     */
+    private var requestedPkgName: String? = null
+
+    /** Client app of the session active in the native pool, null when shared or none. */
+    @Volatile
+    private var activePkgName: String? = null
+
+    /** ASCII mode to put back when the forced one is released. */
+    private var asciiBeforeForce: Boolean? = null
+
+    /** `app_options` of the deployed `default` config, loaded on first use. */
+    private var appOptions: Map<String, Map<String, Boolean>>? = null
+
     private val dispatcher =
         RimeDispatcher(
             object : RimeDispatcher.RimeController {
@@ -71,9 +90,12 @@ class Rime :
 
                 override fun nativeFinalize() {
                     exitRime()
+                    onSessionsDropped()
                 }
             },
         )
+
+    private val lock = Mutex()
 
     private val inlinePreeditMode by AppPrefs.defaultInstance().general.inlinePreeditMode
     private val showAsciiSwitchTips by AppPrefs.defaultInstance().general.asciiSwitchTips
@@ -103,21 +125,8 @@ class Rime :
         getCurrentRimeSchema() == ".default" // 無方案
     }
 
-    override suspend fun deploy(skipImport: Boolean) = RimeMaintenanceMutex.withLock {
-        if (RimeDataSync.usesExternalSync()) {
-            if (!RimeDataSync.hasExternalAccess(appContext)) {
-                ExternalSyncFallback.fallbackToAppStorage(appContext)
-            }
-        }
-        if (RimeDataSync.usesExternalSync() && !skipImport) {
-            val importResult =
-                RimeDataSync.importToLocal(appContext, keepNotificationUntilDeploySuccess = true)
-            if (importResult.isFailure) {
-                ExternalSyncFallback.fallbackToAppStorage(appContext, importResult.exceptionOrNull())
-            } else {
-                Timber.i("Import finished: ${importResult.getOrNull()}")
-            }
-        }
+    override suspend fun deploy() = lock.withLock {
+        UserDataManager.sync()
         val deployFinished = CompletableDeferred<Boolean>()
         val deployHandler: (RimeMessage<*>) -> Unit = { message ->
             if (message is RimeMessage.DeployMessage) {
@@ -139,6 +148,7 @@ class Rime :
             withRimeContext {
                 exitRime()
                 startRime(true)
+                onSessionsDropped()
             }
             val success =
                 withContext(Dispatchers.IO) {
@@ -147,6 +157,7 @@ class Rime :
                     }
                 }
             check(success) { "Rime deploy failed" }
+            withRimeContext { restoreRequestedSession() }
         } finally {
             unregisterRimeMessageHandler(deployHandler)
         }
@@ -155,19 +166,12 @@ class Rime :
     override suspend fun updateConfig() = withRimeContext {
         exitRime()
         startRime(false)
+        onSessionsDropped()
+        restoreRequestedSession()
     }
 
-    override suspend fun syncUserData(): Boolean = RimeMaintenanceMutex.withLock {
-        // Keep the local user data dir a fresh copy of the external tree before
-        // syncing. The first sync also migrates the user databases (imported
-        // once, never synced afterwards, see UserDbMigration); every subsequent
-        // sync imports incrementally (SyncIndex) before the rime maintenance
-        // runs. The import progress notification is suppressed so syncing does
-        // not show a deploy notification.
-        if (RimeDataSync.usesExternalSync() && RimeDataSync.hasExternalAccess(appContext)) {
-            RimeDataSync.importToLocal(appContext, showProgress = false)
-                .onFailure { Timber.e(it, "Failed to import before user-data sync") }
-        }
+    override suspend fun syncUserData(): Boolean = lock.withLock {
+        UserDataManager.sync()
         // RimeSyncUserData schedules maintenance asynchronously and returns once the
         // worker is started. Wait for DeployMessage so callers (e.g. export) only
         // proceed after sync/<installation_id>/ has been written.
@@ -184,26 +188,24 @@ class Rime :
         registerRimeMessageHandler(syncHandler)
         val syncOk =
             try {
-                val started = withRimeContext { syncRimeUserData() }
-                if (!started) {
-                    false
-                } else {
-                    withContext(Dispatchers.IO) {
-                        withTimeout(5.minutes) {
-                            syncFinished.await()
-                        }
+                val started =
+                    withRimeContext {
+                        syncRimeUserData().also { onSessionsDropped() }
+                    }
+                started && withContext(Dispatchers.IO) {
+                    withTimeout(5.minutes) {
+                        syncFinished.await()
                     }
                 }
             } finally {
                 unregisterRimeMessageHandler(syncHandler)
             }
-        if (!syncOk) return@withLock false
-        if (!RimeDataSync.usesExternalSync()) return@withLock true
-        if (!RimeDataSync.hasExternalAccess(appContext)) {
-            Timber.w("Export skipped: no data path selected")
-            return@withLock false
+        if (syncOk) {
+            withRimeContext { restoreRequestedSession() }
         }
-        RimeDataSync.exportToExternal(appContext).isSuccess
+        // Mirror the local user data dir back to the external tree, so the
+        // userdb dumps written by the maintenance above are pushed out.
+        return syncOk && UserDataManager.sync()
     }
 
     override suspend fun processKey(
@@ -323,6 +325,19 @@ class Rime :
         getRimeOption(option)
     }
 
+    override suspend fun activateSession(pkgName: String?) = withRimeContext {
+        activateSessionInternal(pkgName)
+    }
+
+    override fun isSessionPending(pkgName: String?): Boolean = activePkgName != targetSessionOf(pkgName)
+
+    override suspend fun forceAsciiMode() = withRimeContext {
+        if (asciiBeforeForce == null) asciiBeforeForce = getRimeOption(ASCII_MODE)
+        if (!getRimeOption(ASCII_MODE)) setRimeOption(ASCII_MODE, true)
+    }
+
+    override suspend fun restoreAsciiMode(): Boolean = withRimeContext { restoreAsciiModeInternal() }
+
     override suspend fun setNullInputType(value: Boolean) = withRimeContext {
         isNullInputType = value
     }
@@ -373,10 +388,82 @@ class Rime :
         }
     }
 
+    // client app sessions
+
+    /** Only per-app mode tells apps apart; otherwise every app shares a session. */
+    private fun targetSessionOf(pkgName: String?): String? = if (sharedInputState.isPerApp()) pkgName else null
+
+    private fun activateSessionInternal(pkgName: String?) {
+        requestedPkgName = pkgName
+        val target = targetSessionOf(pkgName)
+        if (activePkgName == target) return
+
+        // The mode was forced for an editor of the session being left; undo it
+        // there, before that session stops being the active one.
+        restoreAsciiModeInternal()
+
+        val label = target ?: "shared state"
+        val result = activateRimeSession(target)
+        if (result < 0) {
+            // The previous session stays active, so the next focus tries again.
+            Timber.w("Failed to activate session for $label")
+            return
+        }
+        activePkgName = target
+        if (result == SESSION_CREATED && target != null) {
+            // A new session starts from what librime restored (user.yaml), so
+            // the app's static overrides are all that is left to apply.
+            setRimeProperty("client_app", target)
+            appOptionsOf(target).forEach { (name, value) -> setRimeOption(name, value) }
+        }
+        val action = if (result == SESSION_CREATED) "created" else "reused"
+        Timber.d("Session for $label $action, pool=${rimeSessionCount()}")
+        // Refresh the cached status the UI reads, and keep the mode-switch tip
+        // from firing for something the user did not do.
+        asciiSwitchTipsJob?.cancel()
+        lastAsciiTipsText = asciiTipsText(getRimeStatus())
+        emitResponse()
+    }
+
+    /**
+     * Reads all of `app_options` once, when the first session needs it. A
+     * deployed config is only rewritten while no session is alive, so it can be
+     * kept until the sessions are dropped; a live session also pins librime's
+     * own copy of the config anyway.
+     */
+    private fun appOptionsOf(pkgName: String): Map<String, Boolean> {
+        val all = appOptions ?: loadAppOptions().also { appOptions = it }
+        return all[pkgName].orEmpty()
+    }
+
+    private fun loadAppOptions(): Map<String, Map<String, Boolean>> = RimeConfig.openConfig("default").use { config ->
+        config.getMap("app_options") { appPath ->
+            config.getMap(appPath) { optionPath -> getBool(optionPath) }
+        }
+    }
+
+    private fun restoreAsciiModeInternal(): Boolean {
+        val restore = asciiBeforeForce ?: return false
+        asciiBeforeForce = null
+        if (getRimeOption(ASCII_MODE) != restore) setRimeOption(ASCII_MODE, restore)
+        return true
+    }
+
+    private fun onSessionsDropped() {
+        activePkgName = null
+        // The sessions are gone, so there is nothing left to restore into; the
+        // deployed configuration may have changed with them.
+        asciiBeforeForce = null
+        appOptions = null
+    }
+
+    private fun restoreRequestedSession() = activateSessionInternal(requestedPkgName)
+
     private fun startRime(fullCheck: Boolean) {
         DataManager.sync()
+        UserDataManager.ensureDefaultCustomConfig()
         val sharedDataDir = DataManager.sharedDataDir.absolutePath
-        val userDataDir = DataManager.userDataDir.absolutePath
+        val userDataDir = UserDataManager.userDataDir.absolutePath
         Timber.d(
             """
             Starting rime with:
@@ -385,7 +472,12 @@ class Rime :
             fullCheck: $fullCheck
             """.trimIndent(),
         )
-        startupRime(sharedDataDir, userDataDir, BuildConfig.BUILD_VERSION_NAME, fullCheck)
+        startupRime(
+            sharedDataDir,
+            userDataDir,
+            BuildConfig.BUILD_VERSION_NAME,
+            fullCheck,
+        )
     }
 
     private fun processKeyInner(
@@ -561,15 +653,10 @@ class Rime :
      * lifecycle was not stopped.
      */
     fun startup(): Boolean {
-        val profile = AppPrefs.defaultInstance().profile
-        if (RimeStartupGate.shouldSkipStartup(
-                RimeDataSync.isRuntimeReady(),
-                RimeDataSync.usesExternalSync(appContext),
-                RimeDataSync.hasExternalAccess(appContext),
-                RimeDataSync.isStorageChoiceDone(appContext),
+        if (!UserDataManager.isStorageAvailable()) {
+            Timber.w(
+                "Skip starting rime: storage not available! (${UserDataManager.storageStateDescription()})",
             )
-        ) {
-            Timber.w("Skip starting rime: storage not available!")
             return false
         }
         if (lifecycle.currentState != RimeLifecycle.State.STOPPED) {
@@ -603,6 +690,11 @@ class Rime :
     }
 
     companion object {
+        /** `SessionPool::kActivateCreated` */
+        private const val SESSION_CREATED = 2
+
+        private const val ASCII_MODE = "ascii_mode"
+
         private val messageFlow_ =
             MutableSharedFlow<RimeMessage<*>>(
                 extraBufferCapacity = 15,
@@ -711,6 +803,13 @@ class Rime :
         @JvmStatic
         external fun syncRimeUserData(): Boolean
 
+        // session pool
+        @JvmStatic
+        external fun activateRimeSession(packageName: String?): Int
+
+        @JvmStatic
+        external fun rimeSessionCount(): Int
+
         // input
         @JvmStatic
         external fun processRimeKey(
@@ -743,6 +842,12 @@ class Rime :
 
         @JvmStatic
         external fun getRimeOption(option: String): Boolean
+
+        @JvmStatic
+        external fun setRimeProperty(
+            name: String,
+            value: String,
+        )
 
         @JvmStatic
         external fun getRimeSchemaList(): Array<SchemaItem>

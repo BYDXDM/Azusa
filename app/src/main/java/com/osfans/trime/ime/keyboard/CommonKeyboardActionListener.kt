@@ -18,19 +18,20 @@ import com.osfans.trime.R
 import com.osfans.trime.core.KeyModifiers
 import com.osfans.trime.core.RimeApi
 import com.osfans.trime.core.RimeKeyEvent
-import com.osfans.trime.daemon.RimeSession
+import com.osfans.trime.daemon.RimeConnection
 import com.osfans.trime.daemon.launchOnReady
 import com.osfans.trime.data.prefs.AppPrefs
 import com.osfans.trime.data.theme.ColorManager
-import com.osfans.trime.data.theme.KeyActionManager
-import com.osfans.trime.data.theme.LiquidData
+import com.osfans.trime.data.theme.Theme
 import com.osfans.trime.data.theme.ThemeManager
-import com.osfans.trime.ime.clipboard.ClipboardWindow
+import com.osfans.trime.data.theme.model.LiquidKeyboard
 import com.osfans.trime.ime.core.TrimeInputMethodService
 import com.osfans.trime.ime.dialog.EnabledSchemaPickerDialog
-import com.osfans.trime.ime.switches.SwitchOptionWindow
-import com.osfans.trime.ime.symbol.LiquidWindow
-import com.osfans.trime.ime.window.BoardWindowManager
+import com.osfans.trime.ime.feedback.InputFeedbackManager
+import com.osfans.trime.ime.keyboard.KeyboardPage
+import com.osfans.trime.ime.page.InputNavigator
+import com.osfans.trime.ime.page.InputRoute
+import com.osfans.trime.ime.symbol.LiquidPage
 import com.osfans.trime.ui.main.settings.ColorPickerDialog
 import com.osfans.trime.ui.main.settings.SoundEffectPickerDialog
 import com.osfans.trime.ui.main.settings.ThemePickerDialog
@@ -70,10 +71,11 @@ class CommonKeyboardActionListener(override val di: DI) : DIAware {
 
     private val context: ContextThemeWrapper by instance()
     private val service: TrimeInputMethodService by instance()
-    private val rime: RimeSession by instance()
-    private val windowManager: BoardWindowManager by instance()
-    private val keyboardWindow: KeyboardWindow by instance()
-    private val liquidWindow: LiquidWindow by instance()
+    private val theme: Theme by instance()
+    private val rime: RimeConnection by instance()
+    private val navigator: InputNavigator by instance()
+    private val keyboardPage: KeyboardPage by instance()
+    private val liquidPage: LiquidPage by instance()
 
     private val prefs = AppPrefs.defaultInstance()
 
@@ -139,7 +141,7 @@ class CommonKeyboardActionListener(override val di: DI) : DIAware {
 
             override fun onAction(action: KeyAction) = handleAction(action, allowAutoPair = true)
 
-            override fun onKeyboardPaging(direction: Int): Boolean = keyboardWindow.swipeSymbolsPage(direction)
+            override fun onKeyboardPaging(direction: Int): Boolean = keyboardPage.swipeSymbolsPage(direction)
 
             /**
              * @param allowAutoPair `{xxx}` 文本序列展开出来的按键要传 false：那是主题里
@@ -149,13 +151,13 @@ class CommonKeyboardActionListener(override val di: DI) : DIAware {
                 action: KeyAction,
                 allowAutoPair: Boolean,
             ) {
-                val text = action.getText(KeyboardWindow.currentKeyboard)
+                val text = action.getText(KeyboardPage.currentKeyboard)
                 val shouldHandle = when {
                     action.commit.isNotEmpty() -> {
                         // 走 commitQuickSymbol 而不是 commitText：后者不结清 Rime 组词，
                         // 组词态下直接插入文本会把预编辑区留在原地、拼音丢失。
                         service.commitQuickSymbol(action.commit)
-                        keyboardWindow.returnFromSymbolsAfterCommit(action.commit)
+                        keyboardPage.returnFromSymbolsAfterCommit(action.commit)
                         false
                     }
 
@@ -186,15 +188,14 @@ class CommonKeyboardActionListener(override val di: DI) : DIAware {
                     // 表现为点了半角符号既不上屏也不返回。符号面板本来就是照字面打字符，
                     // 这里直接上屏并返回，与全角符号的 onText 路径一致。
                     val printable = printableCharOf(action)
-                    if (printable != null && keyboardWindow.isOnSymbolsPage) {
+                    if (printable != null && keyboardPage.isOnSymbolsPage) {
                         service.commitQuickSymbol(printable)
                         return
                     }
 
                     when (action.code) {
                         KeyEvent.KEYCODE_SWITCH_CHARSET -> handleSwitchCharset(action)
-
-                        KeyEvent.KEYCODE_EISU -> keyboardWindow.switchKeyboard(action.select)
+                        KeyEvent.KEYCODE_EISU -> keyboardPage.switchKeyboard(action.select)
 
                         KeyEvent.KEYCODE_LANGUAGE_SWITCH -> handleLanguageSwitch(action)
 
@@ -336,8 +337,7 @@ class CommonKeyboardActionListener(override val di: DI) : DIAware {
 
                 when (action.command) {
                     "liquid_keyboard" -> handleLiquidKeyboard(arg)
-
-                    "menu_keyboard" -> windowManager.attachWindow(SwitchOptionWindow(di))
+                    "menu_keyboard" -> navigator.open(InputRoute.Switches)
 
                     "clipboard_window" -> handleClipboardWindow(arg)
 
@@ -367,7 +367,7 @@ class CommonKeyboardActionListener(override val di: DI) : DIAware {
 
                     // 符号面板右列的上/下箭头：整键盘翻页，跨分组循环。
                     // option 是方向，-1 = 上一页，1 = 下一页。
-                    "symbols_page" -> keyboardWindow.swipeSymbolsPage(arg.toIntOrNull() ?: 1)
+                    "symbols_page" -> keyboardPage.swipeSymbolsPage(arg.toIntOrNull() ?: 1)
 
                     // 删除键**上滑**：清空（先清待选拼音，再删输入框正文）。
                     // 与单击区分：单击走 KEYCODE_DEL 分支逐字删。
@@ -380,33 +380,40 @@ class CommonKeyboardActionListener(override val di: DI) : DIAware {
             private fun handleLiquidKeyboard(arg: String) {
                 // for compatibility
                 if (arg == "剪贴" || arg == "clipboard") {
-                    windowManager.attachWindow(ClipboardWindow(di))
+                    navigator.open(InputRoute.Clipboard())
                     return
                 }
-                val liquidTagList = LiquidData.getTagList()
+                val liquidTagList = theme.liquidKeyboard.getTagList()
                 val index = liquidTagList.indexOfFirst { tag ->
                     tag.label == arg || runCatching {
-                        LiquidData.Type.valueOf(arg.uppercase())
+                        LiquidKeyboard.DataType.valueOf(arg.uppercase())
                     }.getOrNull() == tag.type
                 }
 
                 if (index >= 0) {
-                    windowManager.attachWindow(LiquidWindow)
-                    liquidWindow.setDataByIndex(index)
+                    navigator.open(InputRoute.Liquid)
+                    liquidPage.setDataByIndex(index)
                 } else {
-                    windowManager.attachWindow(KeyboardWindow)
+                    navigator.resetTo(InputRoute.Keyboard)
                 }
             }
 
             private fun handleClipboardWindow(arg: String) {
                 val tabIndex = arg.toIntOrNull()?.coerceIn(0, 1) ?: 0
-                windowManager.attachWindow(ClipboardWindow(di, tabIndex))
+                val route = InputRoute.Clipboard(tabIndex)
+                // Asking for another tab of the page already on screen should
+                // switch the tab, not stack a second clipboard page.
+                if (navigator.currentRoute is InputRoute.Clipboard) {
+                    navigator.replace(route)
+                } else {
+                    navigator.open(route)
+                }
             }
 
             private fun handleColorScheme(arg: String) {
-                ThemeManager.activeTheme.colorSchemes
-                    .find { it.id == arg }
-                    ?.let { ColorManager.setColorScheme(it) }
+                if (arg in ThemeManager.activeTheme.presetColorSchemes) {
+                    ColorManager.setColorScheme(arg)
+                }
             }
 
             private fun handleTheme(arg: String) {
@@ -540,16 +547,16 @@ class CommonKeyboardActionListener(override val di: DI) : DIAware {
                     lastSpaceTapAt = now
                 }
 
-                if (action.modifier == 0 && KeyboardWindow.currentKeyboard.isOnlyShiftOn && shouldHookShiftKey) {
+                if (action.modifier == 0 && KeyboardPage.currentKeyboard.isOnlyShiftOn && shouldHookShiftKey) {
                     onKey(action.code, 0)
                     return
                 }
 
                 val modifier = when {
-                    action.modifier == 0 -> KeyboardWindow.currentKeyboard.modifier
+                    action.modifier == 0 -> KeyboardPage.currentKeyboard.modifier
 
                     (action.modifier and KeyEvent.META_CTRL_ON) != 0 && isNavigationKey(action.code) ->
-                        action.modifier or KeyboardWindow.currentKeyboard.modifier
+                        action.modifier or KeyboardPage.currentKeyboard.modifier
 
                     else -> action.modifier
                 }
@@ -627,15 +634,15 @@ class CommonKeyboardActionListener(override val di: DI) : DIAware {
                             val token = value.removeSurrounding("{", "}")
                             // 文本序列里的 `{xxx}` 是「模拟这个键」，不是用户真的按了那个键：
                             // 不做成对补全，否则 `{braceleft}` 会被改写成 `{}` 或 `{`。
-                            handleAction(KeyActionManager.getAction(token), allowAutoPair = false)
+                            handleAction(theme.resolveAction(token), allowAutoPair = false)
                         } else if (!value[0].isAsciiPrintable()) {
                             service.commitText(value)
-                            keyboardWindow.returnFromSymbolsAfterCommit(value)
+                            keyboardPage.returnFromSymbolsAfterCommit(value)
                         } else {
                             // simulateKeySequence 在 Rime 没有对应键映射时会走 CommitProto 兜底直接上屏
                             // 并返回 false（Rime.kt:222-237），上屏仍然发生了，所以返回符号页不能挂在返回值上。
                             simulateKeySequence(value)
-                            keyboardWindow.returnFromSymbolsAfterCommit(value)
+                            keyboardPage.returnFromSymbolsAfterCommit(value)
                         }
                     }
 
@@ -661,7 +668,7 @@ class CommonKeyboardActionListener(override val di: DI) : DIAware {
                 hasLocalComposition = service.hasComposition(),
             ) ?: return false
         val committed = service.commitPairedText(text, close)
-        if (committed) keyboardWindow.returnFromSymbolsAfterCommit(text + close)
+        if (committed) keyboardPage.returnFromSymbolsAfterCommit(text + close)
         return committed
     }
 
@@ -705,7 +712,7 @@ class CommonKeyboardActionListener(override val di: DI) : DIAware {
          *
          * 符号面板里的 `@` `#` `,` `[` 这类按键会被 [KeyCode.parse] 解析成标准
          * Android 键码，`text` 留空、只剩 `code`，于是绕过了 `commit` / `onText`
-         * 两条会返回键盘的分支（见 [KeyboardWindow.returnFromSymbolsAfterCommit]）。
+         * 两条会返回键盘的分支（见 [KeyboardPage.returnFromSymbolsAfterCommit]）。
          * 判定沿用 [KeyCode.getDisplayLabel] 取字符的那套映射（标准键码 + 虚拟键盘
          * 字符表），只是不打印它每次调用都会打的调试日志。
          *

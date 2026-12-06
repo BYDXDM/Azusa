@@ -7,11 +7,13 @@
 package com.osfans.trime.data.theme
 
 import com.osfans.trime.data.theme.model.GeneralStyle
+import com.osfans.trime.data.theme.model.MaybeStringList
 import com.osfans.trime.util.yamlMapOf
 import com.osfans.trime.util.yamlScalarOf
+import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.BehaviorSpec
 import io.kotest.matchers.shouldBe
-import io.kotest.matchers.shouldNotBe
+import kotlinx.serialization.SerializationException
 
 /**
  * GeneralStyle decode baseline: field-level values from the built-in trime.yaml
@@ -24,10 +26,9 @@ class GeneralStyleTest :
             val theme = ThemeTestSupport.decodeBuiltinTheme("trime.yaml")
 
             When("its style section is decoded") {
-                val style = theme.generalStyle
+                val style = theme.style
 
                 Then("plain scalar values from the file are preserved") {
-                    style shouldNotBe null
                     style.autoCaps shouldBe false
                     // 这两个原本是默认 0（主题没设），候选之间因此既无内边距也无间隔；
                     // 用户反馈「没有间隔」后显式补上。padding 后来从 6 提到 8
@@ -54,13 +55,13 @@ class GeneralStyleTest :
                     style.keyboardPaddingLand shouldBe 40
                 }
 
-                Then("fonts declared as a single scalar decode to a single-element list") {
+                Then("fonts declared as a single scalar decode to a single element") {
                     // 2bcdf382 曾把标量字体名解析成空列表（等于内置主题的字体配置
                     // 全部失效）。上游主题与社区主题（tongwenfeng 等）的惯例都是
                     // 标量写法 `key_font: latin.ttf`，标量必须按单元素列表解析；
                     // 列表写法 `candidate_font: [han.ttf]` 也继续支持。
-                    style.candidateFont shouldBe listOf("han.ttf")
-                    style.keyFont shouldBe listOf("latin.ttf")
+                    style.candidateFont shouldBe MaybeStringList.Scalar("han.ttf")
+                    style.keyFont shouldBe MaybeStringList.Scalar("latin.ttf")
                 }
 
                 Then("theme header is decoded") {
@@ -70,38 +71,40 @@ class GeneralStyleTest :
             }
         }
 
+        Given("a style whose fonts are written in the other supported shapes") {
+            val nullFont = ThemeTestSupport.yaml.decodeFromYamlNode<GeneralStyle>(
+                ThemeTestSupport.yaml.parseToYamlNode("candidate_font:\n"),
+            )
+            val listFont = ThemeTestSupport.yaml.decodeFromYamlNode<GeneralStyle>(
+                ThemeTestSupport.yaml.parseToYamlNode("candidate_font: [a.ttf, b.ttf]\n"),
+            )
+
+            Then("a font without a value decodes to no font instead of failing") {
+                nullFont.candidateFont shouldBe MaybeStringList.Empty
+            }
+
+            Then("a font declared as a list decodes to a sequence") {
+                listFont.candidateFont shouldBe MaybeStringList.Sequence(listOf("a.ttf", "b.ttf"))
+            }
+        }
+
         Given("a theme with empty/incorrect style values") {
-            val theme = ThemeTestSupport.decodeThemeFile("src/test/assets/incorrect.yaml")
-
-            When("its style section is decoded") {
-                val style = theme.generalStyle
-
-                Then("malformed values fall back to defaults without exception") {
-                    style.autoCaps shouldBe false
-                    style.candidateTextSize shouldBe 15f
-                    style.candidateBorder shouldBe 0
-                    style.candidateFont shouldBe emptyList()
-                    style.commentPosition shouldBe GeneralStyle.CommentPosition.RIGHT
-                    style.enterLabel shouldNotBe null
-                    style.enterLabel.go shouldBe "go"
-                    style.enterLabel.default shouldBe "default"
+            Then("malformed values raise serialization exception") {
+                shouldThrow<SerializationException> {
+                    ThemeTestSupport.decodeThemeFile("src/test/assets/incorrect.yaml")
                 }
             }
         }
 
-        Given("an empty style section") {
-            val style = GeneralStyle.decode(yamlMapOf())
+        Given("a style with one explicit key") {
+            val style =
+                ThemeTestSupport.yaml.decodeFromYamlNode<GeneralStyle>(
+                    yamlMapOf(
+                        "candidate_text_size" to yamlScalarOf("20"),
+                    ),
+                )
 
-            Then("decode equals the constructor defaults") {
-                style shouldBe GeneralStyle.DEFAULTS
-            }
-            Then("decode fills explicit keys but keeps the defaults for the rest") {
-                val style =
-                    GeneralStyle.decode(
-                        yamlMapOf(
-                            "candidate_text_size" to yamlScalarOf("20"),
-                        ),
-                    )
+            Then("only that field is filled; the rest keep their defaults") {
                 style.candidateTextSize shouldBe 20f
                 style.keyHeight shouldBe 0
             }

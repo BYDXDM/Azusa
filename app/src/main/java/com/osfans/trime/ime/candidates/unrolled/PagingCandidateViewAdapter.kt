@@ -30,16 +30,34 @@ open class PagingCandidateViewAdapter(
             }
     }
 
-    var offset: Int = 0
-        private set
-
     var highlightedIndex: Int = -1
         private set
 
-    fun refreshWith(offset: Int, highlightedIndex: Int) {
+    /** 展开面板的起始原始下标（见 [CandidatesPagingSource]）。 */
+    var offset: Int = 0
+        private set
+
+    /**
+     * 从候选栏末尾接着展开：偏移或高亮变了就重建分页源。
+     * 偏移没变时只更新高亮，避免把已经同步好的首页重新清空（闪白）。
+     */
+    fun refreshWith(
+        offset: Int,
+        highlightedIndex: Int,
+    ) {
+        val offsetChanged = this.offset != offset
         this.offset = offset
         this.highlightedIndex = highlightedIndex
-        refresh()
+        if (offsetChanged) refresh()
+    }
+
+    /**
+     * Sets the highlight without clearing the list. The expanded page seeds
+     * itself with the first page synchronously, so [refresh] would blank it for
+     * the frames until the pager delivers the same page again.
+     */
+    fun prepare(highlightedIndex: Int) {
+        this.highlightedIndex = highlightedIndex
     }
 
     override fun onCreateViewHolder(

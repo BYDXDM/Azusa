@@ -29,35 +29,45 @@ class EnterKeyDisplayDelegate(override val di: DI) : DIAware {
         CUSTOM_PREFERRED,
     }
 
-    val mode: Mode = runCatching { Mode.entries[theme.generalStyle.enterLabelMode] }.getOrDefault(Mode.ACTION_LABEL_NEVER)
+    val mode: Mode = runCatching { Mode.entries[theme.style.enterLabelMode] }.getOrDefault(Mode.ACTION_LABEL_NEVER)
 
     var keyLabel: String = DEFAULT_LABEL
         private set
 
-    private var actionLabel: String = DEFAULT_LABEL
+    fun updateLabelOnEditorInfo(info: EditorInfo) {
+        updateLabel(info.inputType, info.imeOptions, info.actionId, info.actionLabel)
+    }
 
-    private fun labelFromEditorInfo(info: EditorInfo): String {
+    /**
+     * 本地：回车键键面文字的唯一来源，条件必须与 handleReturnKey 的实际行为同步，
+     * 否则会出现「键面写发送、按下去插换行」。
+     */
+    private fun labelFrom(
+        inputType: Int,
+        imeOptions: Int,
+        actionId: Int,
+        actionLabel: CharSequence?,
+    ): String {
         // 开了「回车键直接发真实 Enter」时键面必须跟着显示换行：
         // 显示与行为的判定条件必须同步，否则键面写「发送」、按下去只插换行。
         if (AppPrefs.defaultInstance().keyboard.returnKeyAsEnter.getValue()) {
-            return theme.generalStyle.enterLabel.default
+            return theme.style.enterLabels.default
         }
-        val actionLabel = info.actionLabel
         // 自定义动作优先：App 用 NO_ENTER_ACTION + actionId/actionLabel 自定义「发送」按钮时，
         // 唯一可靠的文字就是它自己给的 actionLabel。走下面的 NO_ENTER_ACTION 分支只会落回
         // enter_labels.default（本主题是「换行」），正是「发送键被显示成换行」的来源。
-        if (info.actionId != EditorInfo.IME_ACTION_UNSPECIFIED && !actionLabel.isNullOrEmpty()) {
+        if (actionId != EditorInfo.IME_ACTION_UNSPECIFIED && !actionLabel.isNullOrEmpty()) {
             return actionLabel.toString()
         }
-        val action = info.imeOptions and EditorInfo.IME_MASK_ACTION
+        val action = imeOptions and EditorInfo.IME_MASK_ACTION
         val actionText =
             when (action) {
-                EditorInfo.IME_ACTION_DONE -> theme.generalStyle.enterLabel.done
-                EditorInfo.IME_ACTION_GO -> theme.generalStyle.enterLabel.go
-                EditorInfo.IME_ACTION_NEXT -> theme.generalStyle.enterLabel.next
-                EditorInfo.IME_ACTION_PREVIOUS -> theme.generalStyle.enterLabel.pre
-                EditorInfo.IME_ACTION_SEARCH -> theme.generalStyle.enterLabel.search
-                EditorInfo.IME_ACTION_SEND -> theme.generalStyle.enterLabel.send
+                EditorInfo.IME_ACTION_DONE -> theme.style.enterLabels.done
+                EditorInfo.IME_ACTION_GO -> theme.style.enterLabels.go
+                EditorInfo.IME_ACTION_NEXT -> theme.style.enterLabels.next
+                EditorInfo.IME_ACTION_PREVIOUS -> theme.style.enterLabels.pre
+                EditorInfo.IME_ACTION_SEARCH -> theme.style.enterLabels.search
+                EditorInfo.IME_ACTION_SEND -> theme.style.enterLabels.send
                 else -> null
             }
         // 有动作就按动作显示，**不再看 IME_FLAG_NO_ENTER_ACTION**：
@@ -69,12 +79,12 @@ class EnterKeyDisplayDelegate(override val di: DI) : DIAware {
         val preferCustom = mode == Mode.ACTION_LABEL_ONLY || mode == Mode.ACTION_LABEL_PREFERRED
         // 显示与行为的判定条件必须同步：handleReturnKey 只在 actionId != UNSPECIFIED 时
         // 才 performEditorAction，这里也必须带上同一条件，否则键面写「发送」、按下插换行。
-        if (preferCustom && info.actionId != EditorInfo.IME_ACTION_UNSPECIFIED && !actionLabel.isNullOrEmpty()) {
+        if (preferCustom && actionId != EditorInfo.IME_ACTION_UNSPECIFIED && !actionLabel.isNullOrEmpty()) {
             return actionLabel.toString()
         }
         if (actionText != null) return actionText
         if (mode != Mode.ACTION_LABEL_NEVER &&
-            info.actionId != EditorInfo.IME_ACTION_UNSPECIFIED &&
+            actionId != EditorInfo.IME_ACTION_UNSPECIFIED &&
             !actionLabel.isNullOrEmpty()
         ) {
             return actionLabel.toString()
@@ -84,30 +94,30 @@ class EnterKeyDisplayDelegate(override val di: DI) : DIAware {
         // com.openai.chatgpt 的 inputType=0x2c001、imeOptions=0x42000000、actionId=0），
         // 用户期待的是「发送」。这里统一按「发送」呈现，行为端见 handleReturnKey。
         val multiLineText =
-            info.inputType and InputType.TYPE_MASK_CLASS == InputType.TYPE_CLASS_TEXT &&
-                info.inputType and InputType.TYPE_TEXT_FLAG_MULTI_LINE != 0
+            inputType and InputType.TYPE_MASK_CLASS == InputType.TYPE_CLASS_TEXT &&
+                inputType and InputType.TYPE_TEXT_FLAG_MULTI_LINE != 0
         // IME_ACTION_NONE 是 App 显式声明「没有动作」，行为侧会发真回车，这里也必须显示「换行」，
         // 否则键面写「发送」、按下去插换行（显示与行为的判定条件必须同步）。
         if (multiLineText &&
-            info.imeOptions and EditorInfo.IME_FLAG_NO_ENTER_ACTION != 0 &&
+            imeOptions and EditorInfo.IME_FLAG_NO_ENTER_ACTION != 0 &&
             action != EditorInfo.IME_ACTION_NONE
         ) {
-            return theme.generalStyle.enterLabel.send
+            return theme.style.enterLabels.send
         }
-        return theme.generalStyle.enterLabel.default
+        return theme.style.enterLabels.default
     }
 
-    fun updateLabelOnEditorInfo(info: EditorInfo) {
-        val computed = labelFromEditorInfo(info)
+    /** Updates the visible text before notifying listeners, without repeating unchanged labels. */
+    private fun updateLabel(inputType: Int, imeOptions: Int, actionId: Int, actionLabel: CharSequence?) {
+        val computed = labelFrom(inputType, imeOptions, actionId, actionLabel)
         // 诊断：回车键显示成「换行/发送」时，这一行能直接指出是哪个 EditorInfo 字段决定的。
         // 用 debug 级别：release 只丢 VERBOSE/DEBUG，避免每次切换编辑框都往正式版日志里刷一行。
         Timber.d(
-            "enterLabel: inputType=0x${info.inputType.toString(16)} imeOptions=0x${info.imeOptions.toString(16)}" +
-                " actionId=${info.actionId} actionLabel=${info.actionLabel} mode=$mode -> $computed",
+            "enterLabel: inputType=0x${inputType.toString(16)} imeOptions=0x${imeOptions.toString(16)}" +
+                " actionId=$actionId actionLabel=$actionLabel mode=$mode -> $computed",
         )
-        actionLabel = computed
-        if (keyLabel == actionLabel) return
-        keyLabel = actionLabel
+        if (keyLabel == computed) return
+        keyLabel = computed
         broadcaster.onEnterKeyLabelUpdate(keyLabel)
     }
 }

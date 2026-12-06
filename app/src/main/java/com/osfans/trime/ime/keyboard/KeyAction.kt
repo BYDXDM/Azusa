@@ -86,7 +86,7 @@ class KeyAction(
         AppPrefs.defaultInstance().keyboard.hookShiftSymbol
     }
 
-    private val rime get() = RimeDaemon.getFirstSessionOrNull()!!
+    private val rime get() = RimeDaemon.getFirstConnectionOrNull()!!
 
     // 获取空格键的schemaName，处理初始化时可能为空的情况
     private fun getSpaceKeySchemaName(): String = rime.run {
@@ -231,9 +231,9 @@ class KeyAction(
 
             // match: { x: { commit: a, text: b, label: c } }
             is KeyActionToken.Inline -> {
-                commit = token.token.commit ?: ""
-                text = token.token.text ?: ""
-                label = token.token.label ?: ""
+                commit = token.commit ?: ""
+                text = token.text ?: ""
+                label = token.label ?: ""
             }
         }
     }

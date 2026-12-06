@@ -23,11 +23,11 @@ import androidx.lifecycle.lifecycleScope
 import com.osfans.trime.R
 import com.osfans.trime.core.Candidates
 import com.osfans.trime.core.RimeMessage
-import com.osfans.trime.daemon.RimeSession
+import com.osfans.trime.daemon.RimeConnection
 import com.osfans.trime.daemon.launchOnReady
-import com.osfans.trime.data.db.ClipboardHelper
+import com.osfans.trime.data.clip.ClipboardEntity
+import com.osfans.trime.data.clip.ClipboardHelper
 import com.osfans.trime.data.prefs.AppPrefs
-import com.osfans.trime.data.theme.KeyActionManager
 import com.osfans.trime.data.theme.Theme
 import com.osfans.trime.data.theme.ThemeScope
 import com.osfans.trime.data.theme.model.effectiveCandidateBarHeight
@@ -36,14 +36,12 @@ import com.osfans.trime.ime.bar.ui.CandidateUi
 import com.osfans.trime.ime.bar.ui.TabUi
 import com.osfans.trime.ime.broadcast.InputBroadcastReceiver
 import com.osfans.trime.ime.candidates.compact.CompactCandidateDelegate
-import com.osfans.trime.ime.candidates.unrolled.window.FlexboxUnrolledCandidateWindow
 import com.osfans.trime.ime.core.TrimeInputMethodService
 import com.osfans.trime.ime.keyboard.CommonKeyboardActionListener
 import com.osfans.trime.ime.keyboard.KeyBehavior
-import com.osfans.trime.ime.keyboard.KeyboardWindow
-import com.osfans.trime.ime.switches.SwitchOptionWindow
-import com.osfans.trime.ime.window.BoardWindow
-import com.osfans.trime.ime.window.BoardWindowManager
+import com.osfans.trime.ime.page.InputNavigator
+import com.osfans.trime.ime.page.InputPage
+import com.osfans.trime.ime.page.InputRoute
 import com.osfans.trime.ui.main.ClipEditActivity
 import com.osfans.trime.util.AppUtils
 import kotlinx.coroutines.Job
@@ -61,6 +59,7 @@ import splitties.views.dsl.core.lParams
 import splitties.views.dsl.core.matchParent
 import java.util.concurrent.Executor
 import kotlin.coroutines.resume
+import kotlin.math.min
 
 class InputBarDelegate(override val di: DI) :
     DIAware,
@@ -69,20 +68,20 @@ class InputBarDelegate(override val di: DI) :
     private val service: TrimeInputMethodService by instance()
     private val scope: ThemeScope by instance()
     private val theme: Theme get() = scope.theme
-    private val windowManager: BoardWindowManager by instance()
+    private val navigator: InputNavigator by instance()
     private val commonKeyboardActionListener: CommonKeyboardActionListener by instance()
     private val candidate: CompactCandidateDelegate by instance()
-    private val rime: RimeSession by instance()
+    private val rime: RimeConnection by instance()
 
-    val themedHeight = theme.generalStyle.effectiveCandidateBarHeight
+    val themedHeight = theme.style.effectiveCandidateBarHeight
 
     private val prefs = AppPrefs.defaultInstance()
-
-    private val hideQuickBar by prefs.keyboard.hideInputBar
 
     private val clipboardSuggestion by prefs.clipboard.clipboardSuggestion
 
     private val clipboardSuggestionTimeout by prefs.clipboard.clipboardSuggestionTimeout
+
+    private val clipboardMaskSensitive by prefs.clipboard.clipboardMaskSensitive
 
     private var clipboardTimeoutJob: Job? = null
 
@@ -93,13 +92,18 @@ class InputBarDelegate(override val di: DI) :
     private val onClipboardUpdateListener = ClipboardHelper.OnClipboardUpdateListener {
         if (!clipboardSuggestion) return@OnClipboardUpdateListener
         service.lifecycleScope.launch {
-            if (it.text.isNullOrEmpty()) {
+            if (it.text.isEmpty()) {
                 isClipboardFresh = false
             } else {
-                // 长文本截断后必须带省略号：否则不同内容的前 42 字相同，
-                // 建议条看起来就像「重复显示同一项」
-                alwaysUi.clipboardUi.text.text =
-                    if (it.text.length > 42) it.text.take(42) + "…" else it.text
+                // 敏感内容（上游策略）优先打码；否则长文本截断后必须带省略号：
+                // 不同内容的前 42 字相同时，建议条看起来就像「重复显示同一项」
+                alwaysUi.clipboardUi.text.text = if (it.sensitive && clipboardMaskSensitive) {
+                    ClipboardEntity.BULLET.repeat(min(42, it.text.length))
+                } else if (it.text.length > 42) {
+                    it.text.take(42) + "…"
+                } else {
+                    it.text
+                }
                 isClipboardFresh = true
                 launchClipboardTimeoutJob()
             }
@@ -138,26 +142,35 @@ class InputBarDelegate(override val di: DI) :
 
     private val alwaysUi: AlwaysUi by lazy {
         AlwaysUi(context, scope) { action ->
+            // A touch that started on the toolbar can finish after candidates replace it.
+            // ViewAnimator keeps that touch target even when its child becomes GONE.
+            if (barStateMachine.currentState != InputBarStateMachine.State.Always) return@AlwaysUi
             if (action.isNotEmpty()) {
-                commonKeyboardActionListener.listener.onAction(KeyActionManager.getAction(action))
+                commonKeyboardActionListener.listener.onAction(theme.resolveAction(action))
             } else {
-                windowManager.attachWindow(SwitchOptionWindow(di))
+                navigator.open(InputRoute.Switches)
             }
         }.apply {
             hideKeyboardButton.apply {
                 setOnClickListener { service.requestHideSelf(0) }
                 onSwipe = swipeDownHideKeyboardCallback
             }
+            floatingToggleButton.apply {
+                contentDescription = context.getString(R.string.floating_keyboard_float)
+                setOnClickListener {
+                    service.requestFloatingMode(!service.isFloatingKeyboardActive)
+                }
+            }
             clipboardUi.suggestionView.apply {
                 setOnClickListener {
-                    // 优先读实时剪贴板：lastBean 由异步 ingest 更新，刚复制完就点
-                    // 会拿到上一条内容（粘出旧的长文本）。读不到才退回 lastBean。
-                    val content = ClipboardHelper.currentClipText() ?: ClipboardHelper.lastBean?.text
+                    // 优先读实时剪贴板：lastEntity 由异步 ingest 更新，刚复制完就点
+                    // 会拿到上一条内容（粘出旧的长文本）。读不到才退回 lastEntity。
+                    val content = ClipboardHelper.currentClipText() ?: ClipboardHelper.lastEntity?.text
                     content?.let { service.commitText(it) }
                     dismissClipboardSuggestion()
                 }
                 setOnLongClickListener {
-                    ClipboardHelper.lastBean?.let {
+                    ClipboardHelper.lastEntity?.let {
                         AppUtils.launchClipEdit(context, it.id, ClipEditActivity.FROM_CLIPBOARD)
                     }
                     true
@@ -189,45 +202,22 @@ class InputBarDelegate(override val di: DI) :
     }
 
     private val barStateMachine =
-        QuickBarStateMachine.new {
+        InputBarStateMachine.new {
             switchUiByState(it)
         }
 
-    val unrollButtonStateMachine =
-        UnrollButtonStateMachine.new {
-            when (it) {
-                UnrollButtonStateMachine.State.ClickToAttachWindow -> {
-                    setUnrollButtonToAttach()
-                    setUnrollButtonEnabled(true)
-                }
-
-                UnrollButtonStateMachine.State.ClickToDetachWindow -> {
-                    setUnrollButtonToDetach()
-                    setUnrollButtonEnabled(true)
-                }
-
-                UnrollButtonStateMachine.State.Hidden -> {
-                    setUnrollButtonEnabled(false)
-                }
-            }
-        }
-
-    private fun setUnrollButtonToAttach() {
+    private fun initUnrollButton() {
         candidateUi.unrollButton.setOnClickListener {
-            windowManager.attachWindow(FlexboxUnrolledCandidateWindow(di))
+            navigator.open(InputRoute.Candidates)
         }
         candidateUi.unrollButton.setIcon(R.drawable.ic_baseline_expand_more_24)
     }
 
-    private fun setUnrollButtonToDetach() {
-        candidateUi.unrollButton.setOnClickListener {
-            windowManager.attachWindow(KeyboardWindow)
+    init {
+        initUnrollButton()
+        candidate.onCanExpandChanged = { enabled ->
+            candidateUi.unrollButton.visibility = if (enabled) View.VISIBLE else View.INVISIBLE
         }
-        candidateUi.unrollButton.setIcon(R.drawable.ic_baseline_expand_less_24)
-    }
-
-    private fun setUnrollButtonEnabled(enabled: Boolean) {
-        candidateUi.unrollButton.visibility = if (enabled) View.VISIBLE else View.INVISIBLE
     }
 
     override fun onCandidateListUpdate(data: Candidates.Bulk) {
@@ -237,12 +227,12 @@ class InputBarDelegate(override val di: DI) :
             dismissClipboardSuggestion()
         }
         barStateMachine.push(
-            QuickBarStateMachine.TransitionEvent.CandidatesUpdated,
-            QuickBarStateMachine.BooleanKey.CandidateEmpty to data.candidates.isEmpty(),
+            InputBarStateMachine.TransitionEvent.CandidatesUpdated,
+            InputBarStateMachine.BooleanKey.CandidateEmpty to data.candidates.isEmpty(),
         )
     }
 
-    private fun switchUiByState(state: QuickBarStateMachine.State) {
+    private fun switchUiByState(state: InputBarStateMachine.State) {
         val index = state.ordinal
         if (view.displayedChild == index) return
         val new = view.getChildAt(index)
@@ -256,18 +246,12 @@ class InputBarDelegate(override val di: DI) :
 
     val view by lazy {
         ViewAnimator(context).apply {
-            visibility =
-                if (hideQuickBar) {
-                    View.GONE
-                } else {
-                    View.VISIBLE
-                }
             background =
                 scope.decorDrawable(
                     "candidate_background",
                     "candidate_border_color",
-                    dp(theme.generalStyle.candidateBorder),
-                    dp(theme.generalStyle.candidateBorderRound),
+                    dp(theme.style.candidateBorder),
+                    dp(theme.style.candidateBorderRound),
                 )
             add(alwaysUi.root, lParams(matchParent, matchParent))
             add(candidateUi.root, lParams(matchParent, matchParent))
@@ -284,14 +268,18 @@ class InputBarDelegate(override val di: DI) :
         }
     }
 
+    fun setFloatingActive(active: Boolean) {
+        alwaysUi.setFloatingActive(active)
+    }
+
     /** Restyles the bar after a scheme switch without rebuilding its views. */
     fun refreshColors() {
         view.background =
             scope.decorDrawable(
                 "candidate_background",
                 "candidate_border_color",
-                context.dp(theme.generalStyle.candidateBorder),
-                context.dp(theme.generalStyle.candidateBorderRound),
+                context.dp(theme.style.candidateBorder),
+                context.dp(theme.style.candidateBorderRound),
             )
         alwaysUi.refreshColors()
         candidateUi.refreshColors()
@@ -304,19 +292,25 @@ class InputBarDelegate(override val di: DI) :
         evalAlwaysUiState()
     }
 
-    override fun onWindowAttached(window: BoardWindow) {
-        if (window is BoardWindow.BarBoardWindow) {
-            tabUi.setTitle(window.title)
-            window.onCreateBarView()?.let { tabUi.addExternal(it, window.showTitle) }
-            tabUi.setBackButtonOnClickListener {
-                windowManager.attachWindow(KeyboardWindow)
-            }
-            barStateMachine.push(QuickBarStateMachine.TransitionEvent.BarBoardWindowAttached)
+    /**
+     * Binds the bar to the page on screen. The host calls this after a page was
+     * shown, so the bar no longer depends on broadcast event ordering.
+     */
+    fun bindPage(page: InputPage?) {
+        // Whether the bar is shown at all is the host's decision; here only its
+        // contents are bound, so both happen in the same layout pass.
+        val spec = page?.takeIf { it.showsBar }?.barSpec()
+        if (spec == null) {
+            barStateMachine.push(InputBarStateMachine.TransitionEvent.PageHidden)
+            return
         }
-    }
-
-    override fun onWindowDetached(window: BoardWindow) {
-        barStateMachine.push(QuickBarStateMachine.TransitionEvent.WindowDetached)
+        // Another page with a bar may have left its extra view behind; the
+        // state machine only clears it when the bar leaves the tab state.
+        tabUi.removeExternal()
+        tabUi.setTitle(spec.title)
+        tabUi.setBackButtonOnClickListener { navigator.back() }
+        spec.external?.let { tabUi.addExternal(it, spec.showTitle) }
+        barStateMachine.push(InputBarStateMachine.TransitionEvent.PageWithBarShown)
     }
 
     private val suggestionSize by lazy {

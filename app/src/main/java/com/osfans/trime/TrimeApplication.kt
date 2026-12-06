@@ -6,6 +6,8 @@
 package com.osfans.trime
 
 import android.app.Application
+import android.content.BroadcastReceiver
+import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.res.Configuration
@@ -14,10 +16,12 @@ import android.util.Log
 import androidx.core.content.ContextCompat
 import androidx.core.content.edit
 import androidx.preference.PreferenceManager
-import com.osfans.trime.data.db.ClipboardHelper
-import com.osfans.trime.data.db.CollectionHelper
+import com.osfans.trime.daemon.RimeDaemon
+import com.osfans.trime.data.clip.ClipboardHelper
+import com.osfans.trime.data.clip.FavoriteHelper
 import com.osfans.trime.data.prefs.AppPrefs
 import com.osfans.trime.data.theme.ColorManager
+import com.osfans.trime.data.theme.ThemeManager
 import com.osfans.trime.ime.core.ImeSwitchHint
 import com.osfans.trime.receiver.RimeIntentReceiver
 import com.osfans.trime.ui.main.LogActivity
@@ -27,13 +31,46 @@ import kotlinx.coroutines.CoroutineName
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.plus
+import splitties.systemservices.userManager
 import timber.log.Timber
+import java.io.File
 import kotlin.system.exitProcess
+import androidx.work.Configuration as WorkConfiguration
 
-class TrimeApplication : Application() {
+/**
+ * Custom Application class.
+ * Application class will only be created once when the app run,
+ * so you can init a "global" class here, whose methods serve other
+ * classes everywhere.
+ */
+class TrimeApplication :
+    Application(),
+    WorkConfiguration.Provider {
     val coroutineScope = MainScope() + CoroutineName("TrimeApplication")
 
+    /**
+     * WorkManager is initialized on demand instead of via its default startup initializer,
+     * which is removed in AndroidManifest.xml. The default initializer runs even in direct
+     * boot mode, where WorkManager cannot be initialized, so initialization is deferred until
+     * the first real use (see [startWorkManager]).
+     */
+    override val workManagerConfiguration: WorkConfiguration
+        get() = WorkConfiguration.Builder().build()
+
     private val rimeIntentReceiver = RimeIntentReceiver()
+
+    private val unlockReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            if (intent.action != Intent.ACTION_USER_UNLOCKED) return
+            if (!isDirectBootMode) return
+            Timber.d("Device unlocked, app will exit now and restart to normal mode")
+            RimeDaemon.getFirstConnectionOrNull()?.also {
+                // try to shutdown rime gracefully
+                RimeDaemon.stopRime()
+            }
+            exitProcess(0)
+        }
+    }
 
     private fun registerBroadcastReceiver() {
         val intentFilter =
@@ -67,12 +104,33 @@ class TrimeApplication : Application() {
         )
     }
 
+    var isDirectBootMode = false
+        private set
+
+    val directBootAwareContext: Context
+        get() = if (isDirectBootMode) {
+            createDeviceProtectedStorageContext()
+        } else {
+            applicationContext
+        }
+
+    val externalFilesDir: File
+        get() = with(directBootAwareContext) {
+            getExternalFilesDir(null) ?: filesDir
+        }
+
     override fun onCreate() {
         super.onCreate()
+        if (!userManager.isUserUnlocked) {
+            isDirectBootMode = true
+            registerReceiver(unlockReceiver, IntentFilter(Intent.ACTION_USER_UNLOCKED))
+        }
+        val ctx = directBootAwareContext
+
         if (!BuildConfig.DEBUG) {
             Thread.setDefaultUncaughtExceptionHandler { _, e ->
                 val crashTime = System.currentTimeMillis()
-                val sharedPrefs = PreferenceManager.getDefaultSharedPreferences(applicationContext)
+                val sharedPrefs = PreferenceManager.getDefaultSharedPreferences(ctx)
                 val lastCrashTimePrefKey = "last_crash_time"
                 val lastCrashTime = sharedPrefs.getLong(lastCrashTimePrefKey, -1L)
                 sharedPrefs.edit(commit = true) {
@@ -87,7 +145,7 @@ class TrimeApplication : Application() {
                     exitProcess(10)
                 }
                 startActivity(
-                    Intent(applicationContext, LogActivity::class.java).apply {
+                    Intent(ctx, LogActivity::class.java).apply {
                         flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
                         putExtra(LogActivity.FROM_CRASH, true)
                         // avoid transaction overflow
@@ -142,7 +200,10 @@ class TrimeApplication : Application() {
                     },
                 )
             }
-            val sharedPreferences = PreferenceManager.getDefaultSharedPreferences(applicationContext)
+            val sharedPreferences = PreferenceManager.getDefaultSharedPreferences(ctx)
+
+            Timber.d("isDirectBootMode=$isDirectBootMode")
+
             val appPrefs = AppPrefs.initDefault(sharedPreferences)
             // record last pid for crash logs
             appPrefs.internal.pid.apply {
@@ -151,8 +212,12 @@ class TrimeApplication : Application() {
                 Timber.d("Last pid is $lastPid. Set it to current pid: $currentPid")
                 setValue(currentPid)
             }
-            ClipboardHelper.init(applicationContext)
-            CollectionHelper.init(applicationContext)
+            ClipboardHelper.init(ctx)
+            FavoriteHelper.init(ctx)
+            if (!isDirectBootMode) {
+                AppPrefs.defaultInstance().syncToDeviceEncryptedStorage()
+                ThemeManager.syncToDeviceEncryptedStorage()
+            }
             registerBroadcastReceiver()
             startWorkManager()
         } catch (e: Exception) {
@@ -171,8 +236,9 @@ class TrimeApplication : Application() {
     }
 
     private fun startWorkManager() {
+        if (isDirectBootMode) return
         coroutineScope.launch {
-            BackgroundSyncWork.start(applicationContext)
+            BackgroundSyncWork.start(directBootAwareContext)
         }
     }
 

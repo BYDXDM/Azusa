@@ -15,34 +15,31 @@ import com.google.android.flexbox.FlexWrap
 import com.google.android.flexbox.FlexboxLayoutManager
 import com.osfans.trime.R
 import com.osfans.trime.core.Candidates
-import com.osfans.trime.daemon.RimeSession
+import com.osfans.trime.daemon.RimeConnection
 import com.osfans.trime.daemon.launchOnReady
 import com.osfans.trime.data.prefs.AppPrefs
 import com.osfans.trime.data.theme.Theme
 import com.osfans.trime.data.theme.ThemeScope
-import com.osfans.trime.ime.bar.InputBarDelegate
-import com.osfans.trime.ime.bar.UnrollButtonStateMachine
 import com.osfans.trime.ime.broadcast.InputBroadcastReceiver
 import com.osfans.trime.ime.candidates.unrolled.decoration.FlexboxVerticalDecoration
 import com.osfans.trime.ime.core.InputView
-import kotlinx.coroutines.channels.BufferOverflow
-import kotlinx.coroutines.flow.MutableSharedFlow
-import kotlinx.coroutines.flow.asSharedFlow
 import org.kodein.di.DI
 import org.kodein.di.DIAware
 import org.kodein.di.instance
 import splitties.dimensions.dp
 import splitties.views.dsl.recyclerview.recyclerView
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlin.math.max
 
 class CompactCandidateDelegate(override val di: DI) :
     DIAware,
     InputBroadcastReceiver {
     private val context: ContextThemeWrapper by instance()
-    private val rime: RimeSession by instance()
+    private val rime: RimeConnection by instance()
     private val scope: ThemeScope by instance()
     private val inputView: InputView by instance()
-    private val bar: InputBarDelegate by instance()
 
     private val theme: Theme
         get() = scope.theme
@@ -71,28 +68,29 @@ class CompactCandidateDelegate(override val di: DI) :
     private var secondLayoutPassNeeded = false
     private var secondLayoutPassDone = false
 
-    private val _unrolledCandidateOffset =
-        MutableSharedFlow<Int>(
-            replay = 1,
-            onBufferOverflow = BufferOverflow.DROP_OLDEST,
-        )
+    private var canExpand = false
 
-    val unrolledCandidateOffset = _unrolledCandidateOffset.asSharedFlow()
+    /**
+     * Whether some candidates are not laid out in the row, i.e. expanding would
+     * show more. Only the unroll button reads it.
+     */
+    var onCanExpandChanged: ((Boolean) -> Unit)? = null
+
+    /** 候选栏已完整显示的前缀 → 展开页应从第几条候选开始，-1 表示不必展开。 */
+    private val _unrolledCandidateOffset = MutableStateFlow(-1)
+    val unrolledCandidateOffset: StateFlow<Int> = _unrolledCandidateOffset.asStateFlow()
 
     fun refreshUnrolled(visiblePrefix: Int) {
-        val offset = unrolledCandidateOffset(visiblePrefix, adapter.visibleCount)
-        _unrolledCandidateOffset.tryEmit(offset)
-        bar.unrollButtonStateMachine.push(
-            UnrollButtonStateMachine.TransitionEvent.UnrolledCandidatesUpdated,
-            UnrollButtonStateMachine.BooleanKey.UnrolledCandidatesEmpty to
-                !shouldShowUnrollButton(
-                    total = adapter.total,
-                    visibleCount = adapter.visibleCount,
-                    visiblePrefix = visiblePrefix,
-                    filteredOut = adapter.filteredOut,
-                ),
-        )
+        // 本地：展开页从候选栏已完整显示的最后一条之后接着排，被过滤的候选不占位。
+        _unrolledCandidateOffset.tryEmit(unrolledCandidateOffset(visiblePrefix, adapter.visibleCount))
     }
+
+    /**
+     * The last bulk the row was given. The expanded page seeds itself from it
+     * instead of reaching into the adapter that the row's RecyclerView holds.
+     */
+    var latestBulk: Candidates.Bulk? = null
+        private set
 
     /** Restyles the compact list after a scheme switch; visible rows re-bind. */
     fun refreshColors() {
@@ -115,11 +113,6 @@ class CompactCandidateDelegate(override val di: DI) :
                 true
             }
         }
-    }
-
-    fun updateLayoutParams(minWidth: Int, flexGrow: Float) {
-        layoutMinWidth = minWidth
-        layoutFlexGrow = flexGrow
     }
 
     val layoutManager by lazy {
@@ -210,7 +203,7 @@ class CompactCandidateDelegate(override val di: DI) :
 
             override fun onLayoutCompleted(state: RecyclerView.State?) {
                 super.onLayoutCompleted(state)
-                val cnt = this.childCount
+                val cnt = childCount
                 if (secondLayoutPassNeeded) {
                     if (cnt < adapter.itemCount) {
                         // [^2] RecyclerView can't display all candidates
@@ -227,6 +220,7 @@ class CompactCandidateDelegate(override val di: DI) :
                         secondLayoutPassNeeded = false
                     }
                 }
+                // 本地：候选栏（横向模式不滚动）里已完整显示了几条，展开页接着排。
                 val scrollOffset = (paddingLeft - decoratedLeftEdge()).coerceAtLeast(0)
                 val viewportEnd = width - paddingRight
                 val bounds = (0 until cnt).mapNotNull { index ->
@@ -241,13 +235,16 @@ class CompactCandidateDelegate(override val di: DI) :
                     scrollOffset = scrollOffset,
                 )
                 refreshUnrolled(visiblePrefix)
+                // The row does not scroll, so a candidate that is not laid out
+                // can only be reached through the expanded page.
+                setCanExpand(adapter.itemCount > 0 && adapter.total != cnt)
             }
         }
     }
 
     private val separatorDrawable by lazy {
         ShapeDrawable(RectShape()).apply {
-            val spacing = theme.generalStyle.candidateSpacing
+            val spacing = theme.style.candidateSpacing
             val intrinsicSize = max(spacing, context.dp(spacing)).toInt()
             intrinsicWidth = intrinsicSize
             intrinsicHeight = intrinsicSize
@@ -283,15 +280,13 @@ class CompactCandidateDelegate(override val di: DI) :
     }
 
     /** 最后一次候选快照。黑名单改动后要拿它重新过一遍过滤，不必等下一次按键。 */
-    private var lastBulk: Candidates.Bulk? = null
-
     /** 黑名单变动后重刷候选栏。 */
     fun refreshCandidates() {
-        lastBulk?.let { onCandidateListUpdate(it) }
+        latestBulk?.let { onCandidateListUpdate(it) }
     }
 
     override fun onCandidateListUpdate(data: Candidates.Bulk) {
-        lastBulk = data
+        latestBulk = data
         val (total, highlighted, candidates) = data
 
         val maxSpanCount = maxSpanCountPref.getValue()
@@ -326,7 +321,15 @@ class CompactCandidateDelegate(override val di: DI) :
 
         // not sure why empty candidates won't trigger `FlexboxLayoutManager#onLayoutCompleted()`
         if (visibleCount == 0) {
+            // 本地：没有可显示候选时把展开偏移复位；上游：同时禁掉展开按钮。
             refreshUnrolled(0)
+            setCanExpand(false)
         }
+    }
+
+    private fun setCanExpand(value: Boolean) {
+        if (canExpand == value) return
+        canExpand = value
+        onCanExpandChanged?.invoke(value)
     }
 }

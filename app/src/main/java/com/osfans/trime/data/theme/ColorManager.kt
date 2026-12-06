@@ -21,13 +21,13 @@ import androidx.annotation.ColorInt
 import androidx.collection.LruCache
 import androidx.core.graphics.drawable.toDrawable
 import androidx.core.math.MathUtils
-import com.osfans.trime.data.base.DataManager
-import com.osfans.trime.data.theme.model.ColorScheme
+import com.osfans.trime.core.data.DataManager
 import com.osfans.trime.util.ColorUtils
 import com.osfans.trime.util.NinePatchBitmapFactory
 import com.osfans.trime.util.WeakHashSet
 import com.osfans.trime.util.isNightMode
 import java.io.File
+import kotlin.math.ceil
 import kotlin.math.roundToInt
 
 /**
@@ -41,6 +41,9 @@ import kotlin.math.roundToInt
  * and the scope's [ThemeScope.colors] expose the typed view for UI code.
  */
 object ColorManager {
+    /** Lower bound for [bitmapCache] in KiB, so the background still fits on small heaps. */
+    private const val MIN_BITMAP_CACHE_SIZE = 8 * 1024
+
     private var scope: ThemeScope? = null
     private val prefs = ThemeManager.prefs
 
@@ -92,8 +95,10 @@ object ColorManager {
         // so a landscape start would show the portrait background.
         activateScheme(notify = false, force = true)
 
+        // Entries are decoded at their drawn size now, so a smaller cap is
+        // enough; the floor keeps the background from being evicted on small heaps.
         val maxMemory = Runtime.getRuntime().maxMemory() / 1024
-        val cacheSize = maxMemory / 8
+        val cacheSize = maxOf(maxMemory / 16, MIN_BITMAP_CACHE_SIZE.toLong())
         bitmapCache =
             object : LruCache<String, Bitmap>(cacheSize.toInt()) {
                 override fun sizeOf(
@@ -142,15 +147,20 @@ object ColorManager {
         activateScheme(notify = false)
     }
 
-    fun setColorScheme(scheme: ColorScheme) {
-        activateScheme(scheme, notify = true)
-        prefs.normalModeColor.setValue(scheme.id)
+    /**
+     * Switches to the scheme [schemeId] and remembers it as the user's choice.
+     * The scheme is resolved from the preference afterwards, so the day/night
+     * links a scheme may declare are honoured, like an automatic switch.
+     */
+    fun setColorScheme(schemeId: String) {
+        prefs.normalModeColor.setValue(schemeId)
+        activateScheme(notify = true)
     }
 
     private fun requireScope(): ThemeScope = requireNotNull(scope) { "ColorManager is not initialized" }
 
     private fun resolveActiveScheme(theme: Theme): ColorScheme = ColorSchemeResolver.resolve(
-        schemes = theme.colorSchemes,
+        schemes = theme.presetColorSchemes,
         selectedSchemeId = prefs.normalModeColor.getValue(),
         followSystemDayNight = prefs.followSystemDayNight.getValue(),
         isNightMode = isNightMode,
@@ -174,7 +184,7 @@ object ColorManager {
         if (notify) fireChange()
     }
 
-    private fun backgroundFolder(scope: ThemeScope) = scope.theme.generalStyle.backgroundFolder
+    private fun backgroundFolder(scope: ThemeScope) = scope.theme.style.backgroundFolder
 
     /**
      * Resolves a color key against the given scope. Exposed so UI code can
@@ -189,7 +199,7 @@ object ColorManager {
         if (tableEntry is ColorTable.Value.Color) return tableEntry.argb
         // Keys defined only by a theme resolve through the same chain rules.
         val scheme = requireNotNull(scope.activeColorScheme)
-        val raw = ColorTable.resolveRaw(key, scheme.colors, scope.theme.fallbackColors)
+        val raw = ColorTable.resolveRaw(key, scheme, scope.theme.fallbackColors)
         return try {
             if (raw == null) throw IllegalArgumentException("$key not found")
             ColorUtils.parseColor(raw)
@@ -202,34 +212,45 @@ object ColorManager {
     internal fun resolveDrawable(
         scope: ThemeScope,
         key: String,
+        targetWidth: Int = 0,
+        targetHeight: Int = 0,
     ): Drawable? {
         val tableEntry = ColorKey.from(key)?.let { scope.colorTable?.get(it) }
         if (tableEntry != null) {
             return when (tableEntry) {
                 is ColorTable.Value.Color -> GradientDrawable().apply { setColor(tableEntry.argb) }
-                is ColorTable.Value.Image -> imageDrawable(scope, tableEntry.path)
-                ColorTable.Value.None -> parseDrawable(scope, key)
+                is ColorTable.Value.Image -> imageDrawable(scope, tableEntry.path, targetWidth, targetHeight)
+                ColorTable.Value.None -> parseDrawable(scope, key, targetWidth, targetHeight)
             }
         }
         // Keys defined only by a theme resolve through the same chain rules.
         val scheme = requireNotNull(scope.activeColorScheme)
-        val raw = ColorTable.resolveRaw(key, scheme.colors, scope.theme.fallbackColors)
-        return parseDrawable(scope, raw ?: key)
+        val raw = ColorTable.resolveRaw(key, scheme, scope.theme.fallbackColors)
+        return parseDrawable(scope, raw ?: key, targetWidth, targetHeight)
     }
 
     private fun parseDrawable(
         scope: ThemeScope,
         value: String,
+        targetWidth: Int,
+        targetHeight: Int,
     ): Drawable? {
         if (value.isEmpty()) return null
-        if (ColorTable.isImageValue(value)) return imageDrawable(scope, value)
-        val color = runCatching { ColorUtils.parseColor(value) }.getOrDefault(Color.TRANSPARENT)
-        return GradientDrawable().apply { setColor(color) }
+        val parsed = ColorTable.parseValue(value) {
+            runCatching { ColorUtils.parseColor(it) }.getOrNull()
+        }
+        return when (parsed) {
+            is ColorTable.Value.Color -> GradientDrawable().apply { setColor(parsed.argb) }
+            is ColorTable.Value.Image -> imageDrawable(scope, parsed.path, targetWidth, targetHeight)
+            ColorTable.Value.None -> null
+        }
     }
 
     private fun imageDrawable(
         scope: ThemeScope,
         value: String,
+        targetWidth: Int,
+        targetHeight: Int,
     ): Drawable? {
         val path = resolveImageFilePath(scope, value)
 
@@ -239,12 +260,16 @@ object ColorManager {
             createAnimatedGif(path)?.let { return it }
         }
 
+        val isNinePatch = path.endsWith(".9.png")
+        // A nine-patch carries its slice geometry in the PNG itself, so it has
+        // to keep its original resolution; sampling it would break the chunks.
         val bitmap =
-            bitmapCache?.get(path)
-                ?: BitmapFactory.decodeFile(path)?.also {
-                    bitmapCache?.put(path, it)
-                } ?: return null
-        if (path.endsWith(".9.png")) {
+            loadBitmap(
+                path,
+                if (isNinePatch) 0 else targetWidth,
+                if (isNinePatch) 0 else targetHeight,
+            ) ?: return null
+        if (isNinePatch) {
             val chunk = bitmap.ninePatchChunk
             return if (NinePatch.isNinePatchChunk(chunk)) {
                 // for compiled nine patch image
@@ -292,6 +317,95 @@ object ColorManager {
         }.getOrNull()
     }
 
+     * The decoded [path], sampled down to [targetWidth] x [targetHeight] when both
+     * are positive. The cache key includes the size, so one file used as both the
+     * background and a key background does not thrash a single entry.
+     */
+    private fun loadBitmap(
+        path: String,
+        targetWidth: Int,
+        targetHeight: Int,
+    ): Bitmap? {
+        val scaled = targetWidth > 0 && targetHeight > 0
+        val cacheKey = if (scaled) "$path@${targetWidth}x$targetHeight" else path
+        bitmapCache?.get(cacheKey)?.let { return it }
+        val file = File(path)
+        if (!file.isFile) return null
+        val bitmap =
+            if (scaled) {
+                runCatching { decodeScaledBitmap(file, targetWidth, targetHeight) }.getOrNull()
+            } else {
+                BitmapFactory.decodeFile(path)
+            }
+        if (bitmap == null) return null
+        bitmapCache?.put(cacheKey, bitmap)
+        return bitmap
+    }
+
+    /** Decodes [file] so that it still covers the target, matching `CENTER_CROP`; never upscales. */
+    private fun decodeScaledBitmap(
+        file: File,
+        targetWidth: Int,
+        targetHeight: Int,
+    ): Bitmap? {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(file.path, bounds)
+        val srcWidth = bounds.outWidth
+        val srcHeight = bounds.outHeight
+        if (srcWidth <= 0 || srcHeight <= 0) return null
+        val (width, height) = coverSize(srcWidth, srcHeight, targetWidth, targetHeight)
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            ImageDecoder.decodeBitmap(ImageDecoder.createSource(file)) { decoder, _, _ ->
+                decoder.setTargetSize(width, height)
+            }
+        } else {
+            val options =
+                BitmapFactory.Options().apply {
+                    inSampleSize =
+                        calculateSampleSize(srcWidth, srcHeight, targetWidth, targetHeight)
+                }
+            val sampled = BitmapFactory.decodeFile(file.path, options) ?: return null
+            if (sampled.width == width && sampled.height == height) {
+                sampled
+            } else {
+                Bitmap.createScaledBitmap(sampled, width, height, true).also { scaled ->
+                    if (scaled !== sampled) sampled.recycle()
+                }
+            }
+        }
+    }
+
+    /** The size that covers the target view, as `CENTER_CROP` would draw it; never upscales. */
+    private fun coverSize(
+        srcWidth: Int,
+        srcHeight: Int,
+        targetWidth: Int,
+        targetHeight: Int,
+    ): Pair<Int, Int> {
+        if (srcWidth <= 0 || srcHeight <= 0 || targetWidth <= 0 || targetHeight <= 0) {
+            return srcWidth to srcHeight
+        }
+        val scale = maxOf(targetWidth.toFloat() / srcWidth, targetHeight.toFloat() / srcHeight)
+        if (scale >= 1f) return srcWidth to srcHeight
+        val width = ceil(srcWidth * scale).toInt().coerceIn(1, srcWidth)
+        val height = ceil(srcHeight * scale).toInt().coerceIn(1, srcHeight)
+        return width to height
+    }
+
+    /** The power-of-two `inSampleSize` that still covers the target afterwards. */
+    private fun calculateSampleSize(
+        srcWidth: Int,
+        srcHeight: Int,
+        targetWidth: Int,
+        targetHeight: Int,
+    ): Int {
+        var sample = 1
+        while (srcWidth / (sample * 2) >= targetWidth && srcHeight / (sample * 2) >= targetHeight) {
+            sample *= 2
+        }
+        return sample
+    }
+
     private fun resolveImageFilePath(
         scope: ThemeScope,
         value: String,
@@ -307,7 +421,15 @@ object ColorManager {
     @ColorInt
     fun getColor(key: String): Int = resolveColor(requireScope(), key)
 
-    fun getDrawable(key: String): Drawable? = resolveDrawable(requireScope(), key)
+    /**
+     * Resolves [key], decoding an image asset at [targetWidth] x [targetHeight]
+     * when the caller knows the size it will be drawn at.
+     */
+    fun getDrawable(
+        key: String,
+        targetWidth: Int = 0,
+        targetHeight: Int = 0,
+    ): Drawable? = resolveDrawable(requireScope(), key, targetWidth, targetHeight)
 
     internal fun resolveDecorDrawable(
         scope: ThemeScope,

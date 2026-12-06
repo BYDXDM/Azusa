@@ -18,13 +18,12 @@ import androidx.annotation.DrawableRes
 import androidx.core.view.isVisible
 import com.mikepenz.iconics.IconicsDrawable
 import com.mikepenz.iconics.utils.sizeDp
-import com.osfans.trime.data.theme.FontManager
-import com.osfans.trime.data.theme.KeyActionManager
 import com.osfans.trime.data.theme.ThemeScope
 import com.osfans.trime.data.theme.model.ToolBar
 import com.osfans.trime.ime.core.AutoScaleTextView
 import com.osfans.trime.ime.keyboard.GestureFrame
-import com.osfans.trime.ime.keyboard.KeyboardWindow
+import com.osfans.trime.ime.keyboard.KeyboardPage
+import com.osfans.trime.util.styledFloat
 import splitties.dimensions.dp
 import splitties.views.dsl.core.add
 import splitties.views.dsl.core.imageView
@@ -87,7 +86,7 @@ class ToolButton(context: Context, private val scope: ThemeScope) : GestureFrame
         scope: ThemeScope,
     ) : this(context, scope) {
         this.config = config
-        val keyAction = KeyActionManager.getAction(config.action)
+        val keyAction = scope.theme.resolveAction(config.action)
         isRepeatable = keyAction.isRepeatable
 
         val fg = config.foreground
@@ -98,7 +97,7 @@ class ToolButton(context: Context, private val scope: ThemeScope) : GestureFrame
         } else {
             singleStyle = fg.style
         }
-        actionLabel = keyAction.getLabel(KeyboardWindow.currentKeyboard)
+        actionLabel = keyAction.getLabel(KeyboardPage.currentKeyboard)
 
         val padding = dp(fg.padding)
         image.padding = padding
@@ -107,7 +106,7 @@ class ToolButton(context: Context, private val scope: ThemeScope) : GestureFrame
         fontSize = fg.fontSize
         label.textSize = fontSize
 
-        label.typeface = FontManager.getTypeface("toolbar_font")
+        label.typeface = scope.theme.fonts.toolbar
 
         applyConfigColors(config)
     }
@@ -173,6 +172,11 @@ class ToolButton(context: Context, private val scope: ThemeScope) : GestureFrame
         image.imageResource = src
         label.isVisible = false
         image.isVisible = true
+    }
+
+    override fun setEnabled(enabled: Boolean) {
+        super.setEnabled(enabled)
+        alpha = if (enabled) 1f else styledFloat(android.R.attr.disabledAlpha)
     }
 
     fun updateStyle(option: String, enabled: Boolean) {

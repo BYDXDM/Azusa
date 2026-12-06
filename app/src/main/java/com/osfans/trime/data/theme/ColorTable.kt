@@ -7,7 +7,6 @@
 package com.osfans.trime.data.theme
 
 import androidx.annotation.ColorInt
-import com.osfans.trime.data.theme.model.ColorScheme
 import java.util.EnumMap
 
 /**
@@ -45,6 +44,15 @@ internal class ColorTable private constructor(
 
         /** Whether a scheme value names an image file instead of a color. */
         fun isImageValue(value: String): Boolean = IMAGE_SUFFIXES.any { value.endsWith(it) }
+
+        /** Invalid values stay distinct from an explicitly transparent color. */
+        fun parseValue(
+            value: String,
+            parseColor: (String) -> Int?,
+        ): Value = when {
+            isImageValue(value) -> Value.Image(value)
+            else -> parseColor(value)?.let { Value.Color(it) } ?: Value.None
+        }
 
         /**
          * The first non-empty value for [key] together with the key that
@@ -109,23 +117,14 @@ internal class ColorTable private constructor(
             val unresolvedKeys = mutableListOf<ColorKey>()
             val invalidValues = mutableListOf<ColorKey>()
             for (key in ColorKey.entries) {
-                val raw = resolveRaw(key.key, scheme.colors, fallbackColors)
+                val raw = resolveRaw(key.key, scheme, fallbackColors)
                 if (raw == null) {
                     unresolvedKeys += key
                     continue
                 }
-                val parsed = parseColor(raw)
-                entries[key] =
-                    when {
-                        isImageValue(raw) -> Value.Image(raw)
-
-                        parsed != null -> Value.Color(parsed)
-
-                        else -> {
-                            invalidValues += key
-                            Value.None
-                        }
-                    }
+                val value = parseValue(raw, parseColor)
+                if (value == Value.None) invalidValues += key
+                entries[key] = value
             }
             return ColorTable(entries, unresolvedKeys, invalidValues)
         }

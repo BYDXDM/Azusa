@@ -4,39 +4,21 @@
 
 package com.osfans.trime.data.theme
 
-import android.util.Log
+import com.charleskorn.kaml.yamlMap
 import com.osfans.trime.data.theme.ThemeDiagnostics.Code
 import com.osfans.trime.data.theme.ThemeDiagnostics.Severity
 import com.osfans.trime.data.theme.model.GeneralStyle
-import com.osfans.trime.ime.keyboard.KeyCode
-import com.osfans.trime.util.Yaml
-import com.osfans.trime.util.mapping
 import io.kotest.core.spec.style.BehaviorSpec
 import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
-import timber.log.Timber
-import java.io.File
 
 class ThemeDiagnosticsTest :
     BehaviorSpec({
-        // The Android key-name lookup is a platform call that throws when not
-        // mocked; the bare letters used by the fixtures resolve without it.
-        beforeTest { KeyCode.androidKeyNameToCode = { 0 } }
-
-        /** Hex-only color parser; enough to tell colors from typos. */
-        fun parseHex(value: String): Int? {
-            val digits = when {
-                value.startsWith("#") -> value.substring(1)
-                value.startsWith("0x", ignoreCase = true) -> value.substring(2)
-                else -> null
-            }
-            return digits?.let { runCatching { java.lang.Long.parseLong(it, 16).toInt() }.getOrNull() }
-        }
-
         fun lint(yaml: String): List<ThemeDiagnostics.Finding> {
-            val node = Yaml.parseToYamlNode(yaml).mapping!!
-            return ThemeDiagnostics.lint(Theme.decode(node), node, ::parseHex)
+            val node = ThemeTestSupport.yaml.parseToYamlNode(yaml)
+            val theme = ThemeTestSupport.yaml.decodeFromYamlNode<Theme>(node)
+            return ThemeDiagnostics.lint(theme, node.yamlMap, ThemeTestSupport::parseHexColor)
         }
 
         fun lintCodes(yaml: String): List<Code> = lint(yaml).map(ThemeDiagnostics.Finding::code)
@@ -316,40 +298,9 @@ class ThemeDiagnosticsTest :
         }
 
         Given("reporting") {
-            /** Collects the lines [ThemeDiagnostics.report] logs, one per finding. */
-            class CollectingTree(private val lines: MutableList<String>) : Timber.Tree() {
-                override fun log(
-                    priority: Int,
-                    tag: String?,
-                    message: String,
-                    t: Throwable?,
-                ) {
-                    val level =
-                        when (priority) {
-                            Log.INFO -> "I"
-                            Log.WARN -> "W"
-                            else -> "?"
-                        }
-                    lines += "$level $message"
-                }
-            }
-
-            /** Runs [block] and returns what it logged. */
-            fun captured(block: () -> Unit): List<String> {
-                val lines = mutableListOf<String>()
-                val tree = CollectingTree(lines)
-                Timber.plant(tree)
-                try {
-                    block()
-                } finally {
-                    Timber.uproot(tree)
-                }
-                return lines
-            }
-
             Then("each finding is logged once, at its severity") {
                 val node =
-                    Yaml.parseToYamlNode(
+                    ThemeTestSupport.yaml.parseToYamlNode(
                         """
                         config_version: "3.0"
                         name: t
@@ -357,9 +308,10 @@ class ThemeDiagnosticsTest :
                         preset_color_schemes: {default: {back_color: "#000000", hilited_back_color: "nope"}}
                         height: 5
                         """.trimIndent(),
-                    ).mapping!!
-                val findings = ThemeDiagnostics.lint(Theme.decode(node), node, ::parseHex)
-                val lines = captured { ThemeDiagnostics.log("fixture", findings) }
+                    )
+                val theme = ThemeTestSupport.yaml.decodeFromYamlNode<Theme>(node)
+                val findings = ThemeDiagnostics.lint(theme, node.yamlMap, ThemeTestSupport::parseHexColor)
+                val lines = captureLogs { ThemeDiagnostics.log("fixture", findings) }
                 lines shouldBe
                     listOf(
                         "I Theme 'fixture': unknown key 'height' in ''; the runtime ignores it",
@@ -370,16 +322,17 @@ class ThemeDiagnosticsTest :
 
             Then("a theme the runtime can read is silent") {
                 val node =
-                    Yaml.parseToYamlNode(
+                    ThemeTestSupport.yaml.parseToYamlNode(
                         """
                         config_version: "3.0"
                         name: t
                         style: {candidate_text_size: 12}
                         preset_color_schemes: {default: {back_color: "#000000"}}
                         """.trimIndent(),
-                    ).mapping!!
-                val findings = ThemeDiagnostics.lint(Theme.decode(node), node, ::parseHex)
-                captured { ThemeDiagnostics.log("clean", findings) } shouldBe emptyList()
+                    )
+                val theme = ThemeTestSupport.yaml.decodeFromYamlNode<Theme>(node)
+                val findings = ThemeDiagnostics.lint(theme, node.yamlMap, ThemeTestSupport::parseHexColor)
+                captureLogs { ThemeDiagnostics.log("clean", findings) } shouldBe emptyList()
                 findings shouldBe emptyList()
             }
         }
@@ -438,7 +391,7 @@ class ThemeDiagnosticsTest :
 
             fun lintBuiltin(file: String): List<ThemeDiagnostics.Finding> {
                 val (theme, node) = ThemeTestSupport.themeAndNode("src/main/assets/shared/$file")
-                return ThemeDiagnostics.lint(theme, node, ::parseHex)
+                return ThemeDiagnostics.lint(theme, node, ThemeTestSupport::parseHexColor)
             }
 
             Then("only the documented findings are reported") {
@@ -463,26 +416,6 @@ class ThemeDiagnosticsTest :
                             .map { "${it.severity} ${it.code} ${it.path}" }
                     rest shouldBe expected
                 }
-            }
-        }
-
-        Given("the key vocabularies") {
-            Then("GeneralStyle.KNOWN_KEYS matches the keys decode reads") {
-                val literals =
-                    Regex("""node(?:\.pairs)?\["([a-z_0-9]+)"]""")
-                        .findAll(File("src/main/java/com/osfans/trime/data/theme/model/GeneralStyle.kt").readText())
-                        .map { it.groupValues[1] }
-                        .toSet()
-                GeneralStyle.KNOWN_KEYS shouldBe literals
-            }
-
-            Then("Theme.TOP_LEVEL_KEYS matches the keys decode reads") {
-                val literals =
-                    Regex("""node(?:\.pairs)?\["([a-z_0-9]+)"]""")
-                        .findAll(File("src/main/java/com/osfans/trime/data/theme/Theme.kt").readText())
-                        .map { it.groupValues[1] }
-                        .toSet()
-                Theme.TOP_LEVEL_KEYS shouldBe literals + setOf("config_version", "author", "description", "version")
             }
         }
     })

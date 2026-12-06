@@ -12,7 +12,6 @@ import io.kotest.assertions.withClue
 import io.kotest.core.spec.style.BehaviorSpec
 import io.kotest.matchers.maps.shouldContainKey
 import io.kotest.matchers.shouldBe
-import io.kotest.matchers.shouldNotBe
 
 /**
  * Golden tests for the shipped themes: parse + decode, key fields compared against the
@@ -31,7 +30,7 @@ class ThemeGoldenTest :
             When("the whole file is decoded") {
                 Then("theme header and style scalars are preserved") {
                     theme.name shouldBe "标准"
-                    val style = theme.generalStyle
+                    val style = theme.style
                     style.autoCaps shouldBe false
                     style.candidateTextSize shouldBe 18f
                     style.keyTextSize shouldBe 24f
@@ -43,7 +42,7 @@ class ThemeGoldenTest :
                 Then("style values referenced through anchors/aliases resolve to the anchored values") {
                     // File defines height: {4: &jpgd4 48}, 6: &hgap 4, 7: &sgap 12, 1: &round1 6;
                     // style references them via *jpgd4 / *hgap / *sgap / *round1.
-                    val style = theme.generalStyle
+                    val style = theme.style
                     style.keyHeight shouldBe 48
                     style.horizontalGap shouldBe 4
                     style.verticalGap shouldBe 12
@@ -51,7 +50,7 @@ class ThemeGoldenTest :
                 }
 
                 Then("enter labels are decoded") {
-                    val enterLabel = theme.generalStyle.enterLabel
+                    val enterLabel = theme.style.enterLabels
                     enterLabel.go shouldBe "前往"
                     enterLabel.done shouldBe "完成"
                     enterLabel.default shouldBe "Enter"
@@ -65,25 +64,29 @@ class ThemeGoldenTest :
                     theme.presetKeyboards shouldContainKey "bqrw1"
                 }
 
+                Then("every preset keyboard decodes at least one key") {
+                    theme.presetKeyboards.filterValues { it.keys.isEmpty() }.keys shouldBe emptySet()
+                }
+
                 Then("the default keyboard decodes keys incl. inline flow mappings and per-key colors") {
                     val keyboard = theme.presetKeyboards.getValue("default")
                     keyboard.name shouldBe "26键默认布局"
                     keyboard.author shouldBe "暖暖"
                     keyboard.width shouldBe 10f
-                    keyboard.asciiMode shouldBe false
+                    keyboard.asciiMode shouldBe 0
                     keyboard.keys.size shouldBe 37
                     val firstKey = keyboard.keys.first()
-                    firstKey.behaviors[KeyBehavior.CLICK] shouldBe KeyActionToken.Plain("q")
-                    firstKey.behaviors[KeyBehavior.LONG_CLICK] shouldBe KeyActionToken.Plain("1")
+                    firstKey.click shouldBe KeyActionToken.Plain("q")
+                    firstKey.longClick shouldBe KeyActionToken.Plain("1")
                     firstKey.keyBackColor shouldBe "bh1"
                     firstKey.keyTextColor shouldBe "th1"
                 }
 
                 Then("all 46 color schemes are decoded, with the default scheme intact") {
-                    theme.colorSchemes.size shouldBe 46
-                    val defaultScheme = theme.colorSchemes.first { it.id == "default" }
-                    defaultScheme.colors["name"] shouldBe "标准配色！"
-                    defaultScheme.colors["dark_scheme"] shouldBe "steam"
+                    theme.presetColorSchemes.size shouldBe 46
+                    val defaultScheme = theme.presetColorSchemes.entries.first { it.key == "default" }
+                    defaultScheme.value["name"] shouldBe "标准配色！"
+                    defaultScheme.value["dark_scheme"] shouldBe "steam"
                 }
 
                 Then("fallback colors override table is decoded") {
@@ -109,7 +112,7 @@ class ThemeGoldenTest :
             When("the whole file is decoded") {
                 Then("theme header and style scalars are preserved") {
                     theme.name shouldBe "Azusa"
-                    val style = theme.generalStyle
+                    val style = theme.style
                     style.candidateTextSize shouldBe 18f
                     style.keyHeight shouldBe 52
                     style.horizontalGap shouldBe 1
@@ -117,8 +120,8 @@ class ThemeGoldenTest :
 
                 Then("color schemes and preset keys are decoded") {
                     // fork 只保留 4 个配色：default / dark / user_light / user_dark
-                    theme.colorSchemes.size shouldBe 4
-                    theme.colorSchemes.map { it.id } shouldBe
+                    theme.presetColorSchemes.size shouldBe 4
+                    theme.presetColorSchemes.keys.toList() shouldBe
                         listOf("default", "dark", "user_light", "user_dark")
                     // fork 把 preset_keys 从 16 个补回到 34 个（见 README-FORK 坑 5）
                     // 34 → 41：符号面板按搜狗习惯拆成 7 组后，preset_keys 多了
@@ -164,7 +167,7 @@ class ThemeGoldenTest :
                     pinyin.width shouldBe 10f
                     pinyin.height shouldBe 52f
                     pinyin.lock shouldBe true
-                    pinyin.asciiMode shouldBe false
+                    pinyin.asciiMode shouldBe 0
                     // 37 键：Z 行原本 9 键（含一个与 A 行重复的 l/@），删掉后为 8 键，
                     // 并把该行字母键宽度 8.75 → 10 补足行宽（15 + 7×10 + 15 = 100）。
                     pinyin.keys.size shouldBe 37
@@ -200,7 +203,6 @@ class ThemeGoldenTest :
                     english.asciiMode shouldBe true
                     english.labelTransform shouldBe TextKeyboard.LabelTransform.NONE
                 }
-
                 Then("every keyboard decodes a non-empty key set") {
                     // 这条是防止「键盘区域整块空白」的关键约束：
                     // KeyboardWindow 拿到零按键的键盘就画不出任何东西。

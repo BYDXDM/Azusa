@@ -11,6 +11,7 @@ import com.osfans.trime.data.prefs.AppPrefs
 import com.osfans.trime.data.prefs.resolveUserOverride
 import com.osfans.trime.data.theme.Theme
 import com.osfans.trime.data.theme.model.TextKeyboard
+import com.osfans.trime.data.theme.model.orAbsent
 import com.osfans.trime.ime.keyboard.KeyboardPrefs.isLandscapeMode
 import splitties.bitflags.hasFlag
 import splitties.dimensions.dp
@@ -24,36 +25,38 @@ class Keyboard(
     private val theme: Theme,
     private val allowedWidth: Int,
     selfConfig: TextKeyboard? = null,
+    private val floating: Boolean = false,
+    private val floatingScalePercent: Int = 100,
 ) {
 
     /** 按鍵默認水平間距  */
     internal val horizontalGap: Int =
         resolveUserOverride(
             AppPrefs.defaultInstance().keyboard.keyGapOverride.getValue(),
-            resolvePositive(selfConfig?.horizontalGap, theme.generalStyle.horizontalGap) { context.dp(it) },
+            resolvePositive(selfConfig?.horizontalGap, theme.style.horizontalGap) { context.dp(it) },
         ) { context.dp(it) }
 
     /** 默認鍵寬  */
-    private val keyWidth: Int = (allowedWidth * theme.generalStyle.keyWidth / 100).toInt()
+    private val keyWidth: Int = (allowedWidth * theme.style.keyWidth / 100).toInt()
 
     /** 默認鍵高 (NOTE: 无需 dp 转换，会被 keyboardHeight 等比例缩放) */
     private val keyHeight: Int =
-        resolvePositive(selfConfig?.height?.toInt(), theme.generalStyle.keyHeight)
+        resolvePositive(selfConfig?.height?.toInt(), theme.style.keyHeight)
 
     /** 默認行距  */
     internal val verticalGap: Int =
         resolveUserOverride(
             AppPrefs.defaultInstance().keyboard.keyGapOverride.getValue(),
-            resolvePositive(selfConfig?.verticalGap, theme.generalStyle.verticalGap) { context.dp(it) },
+            resolvePositive(selfConfig?.verticalGap, theme.style.verticalGap) { context.dp(it) },
         ) { context.dp(it) }
 
     /** 默認按鍵圓角半徑  */
     val roundCorner: Float =
-        resolveNonNegative(selfConfig?.roundCorner, theme.generalStyle.roundCorner)
+        resolveNonNegative(selfConfig?.roundCorner, theme.style.roundCorner)
 
     /** 默認按鍵邊框寬度  */
     val keyBorder: Int =
-        resolveNonNegative(selfConfig?.keyBorder, theme.generalStyle.keyBorder)
+        resolveNonNegative(selfConfig?.keyBorder, theme.style.keyBorder)
 
     /** 鍵盤的Shift鍵  */
     var mShiftKey: Key? = null
@@ -101,7 +104,7 @@ class Keyboard(
     val scrollable: Boolean = selfConfig?.scrollable ?: false
 
     /** Keyboard default ascii mode  */
-    val asciiMode = selfConfig?.asciiMode ?: false
+    val asciiMode = selfConfig?.asciiMode == 1
     val resetAsciiMode = selfConfig?.resetAsciiMode ?: true
     var lastAsciiMode: Boolean = asciiMode
 
@@ -121,23 +124,45 @@ class Keyboard(
     val isLock = selfConfig?.lock ?: false // 切換程序時記憶鍵盤
     val asciiKeyboard: String? = selfConfig?.asciiKeyboard // 英文鍵盤
 
+    /**
+     * The floating card always uses the portrait variant, in both orientations,
+     * so its default layout matches the docked portrait keyboard.
+     */
+    private val useLandscapeLayout = !floating && context.isLandscapeMode()
+
     // 键盘高度：用户偏好 > 键盘级配置 > 主题样式。
     // 偏好必须放在最外层 —— 主题给 my_pinyin / my_english 各写了一次
     // keyboard_height: 250（键盘级配置），只在样式层覆盖的话主键盘根本不生效。
-    val keyboardHeight: Int =
+    private val resolvedKeyboardHeight: Int =
         resolveUserOverride(
             AppPrefs.defaultInstance().keyboard.keyboardHeightOverride.getValue(),
             resolvePositive(
                 selfConfig?.let {
-                    pickLandscape(it.keyboardHeight, it.keyboardHeightLand, context.isLandscapeMode())
+                    pickLandscape(it.keyboardHeight, it.keyboardHeightLand, useLandscapeLayout)
                 },
                 pickLandscape(
-                    theme.generalStyle.keyboardHeight,
-                    theme.generalStyle.keyboardHeightLand,
-                    context.isLandscapeMode(),
+                    theme.style.keyboardHeight,
+                    theme.style.keyboardHeightLand,
+                    useLandscapeLayout,
                 ),
             ) { context.dp(it) },
         ) { context.dp(it) }
+
+    /** Whether this keyboard was laid out for the floating card. */
+    val isFloatingLayout: Boolean get() = floating
+
+    /** Key area height before the floating scale is applied. */
+    val unscaledKeyboardHeight: Int get() = resolvedKeyboardHeight
+
+    val keyboardHeight: Int =
+        if (floating) {
+            FloatingKeyboardGeometry.floatingKeyHeight(
+                keyboardHeight = resolvedKeyboardHeight,
+                scalePercent = floatingScalePercent,
+            )
+        } else {
+            resolvedKeyboardHeight
+        }
 
     private val expandKeypressArea: Boolean by AppPrefs.defaultInstance().keyboard.expandKeypressArea
 
@@ -146,11 +171,14 @@ class Keyboard(
         if (selfConfig != null) {
 
             val keys = selfConfig.keys
-            val keyboardKeyWidth = selfConfig.width
+            val keyboardKeyWidth = selfConfig.width.takeIf { it > 0f } ?: theme.style.keyWidth
 
             val maxColumns = if (selfConfig.columns == -1) Int.MAX_VALUE else selfConfig.columns
 
-            val isSplit = context.isLandscapeMode() && landscapePercent > 0
+            // Only the docked landscape keyboard is split. The floating card
+            // uses the portrait layout, so it stays unsplit in both
+            // orientations.
+            val isSplit = !floating && context.isLandscapeMode() && landscapePercent > 0
             val splitRatio = if (isSplit) landscapePercent / 100f else 0f
 
             val oneWeightWidthPx =
@@ -172,7 +200,7 @@ class Keyboard(
 
                 // determine the width weight of this key
                 val keyWidthWeight =
-                    if (key.width == 0f && key.hasClickAction) keyboardKeyWidth else key.width
+                    if (key.width == 0f && key.click.orAbsent != null) keyboardKeyWidth else key.width
 
                 val widthPx = (keyWidthWeight * allowedWidth / MAX_TOTAL_WEIGHT).toInt()
 
@@ -193,7 +221,7 @@ class Keyboard(
                 totalKeyWidth += keyWidthWeight
 
                 // only clickable keys count toward column count
-                if (key.hasClickAction) {
+                if (key.click.orAbsent != null) {
                     column++
                 }
 
@@ -251,7 +279,7 @@ class Keyboard(
             for (textKey in keys) {
 
                 val keyWidthWeight =
-                    if (textKey.width == 0f && textKey.hasClickAction) keyboardKeyWidth else textKey.width
+                    if (textKey.width == 0f && textKey.click.orAbsent != null) keyboardKeyWidth else textKey.width
 
                 var widthPx = (keyWidthWeight * oneWeightWidthPx).toInt()
 
@@ -284,22 +312,22 @@ class Keyboard(
                     }
                 }
 
-                if (!textKey.hasClickAction) {
+                if (textKey.click.orAbsent == null) {
                     if (expandKeypressArea) spacers.add(Triple(xPos, widthPx, row))
                     xPos += widthPx
                     continue
                 }
 
-                val key = Key(this, textKey)
+                val key = Key(this, theme, textKey)
 
-                key.keyTextOffsetX = resolveOffset(textKey.keyTextOffsetX, selfConfig.keyTextOffsetX, theme.generalStyle.keyTextOffsetX)
-                key.keyTextOffsetY = resolveOffset(textKey.keyTextOffsetY, selfConfig.keyTextOffsetY, theme.generalStyle.keyTextOffsetY)
-                key.keySymbolOffsetX = resolveOffset(textKey.keySymbolOffsetX, selfConfig.keySymbolOffsetX, theme.generalStyle.keySymbolOffsetX)
-                key.keySymbolOffsetY = resolveOffset(textKey.keySymbolOffsetY, selfConfig.keySymbolOffsetY, theme.generalStyle.keySymbolOffsetY)
-                key.keyHintOffsetX = resolveOffset(textKey.keyHintOffsetX, selfConfig.keyHintOffsetX, theme.generalStyle.keyHintOffsetX)
-                key.keyHintOffsetY = resolveOffset(textKey.keyHintOffsetY, selfConfig.keyHintOffsetY, theme.generalStyle.keyHintOffsetY)
-                key.keyPressOffsetX = resolveOffset(textKey.keyPressOffsetX, selfConfig.keyPressOffsetX, theme.generalStyle.keyPressOffsetX)
-                key.keyPressOffsetY = resolveOffset(textKey.keyPressOffsetY, selfConfig.keyPressOffsetY, theme.generalStyle.keyPressOffsetY)
+                key.keyTextOffsetX = resolveOffset(textKey.keyTextOffsetX, selfConfig.keyTextOffsetX, theme.style.keyTextOffsetX)
+                key.keyTextOffsetY = resolveOffset(textKey.keyTextOffsetY, selfConfig.keyTextOffsetY, theme.style.keyTextOffsetY)
+                key.keySymbolOffsetX = resolveOffset(textKey.keySymbolOffsetX, selfConfig.keySymbolOffsetX, theme.style.keySymbolOffsetX)
+                key.keySymbolOffsetY = resolveOffset(textKey.keySymbolOffsetY, selfConfig.keySymbolOffsetY, theme.style.keySymbolOffsetY)
+                key.keyHintOffsetX = resolveOffset(textKey.keyHintOffsetX, selfConfig.keyHintOffsetX, theme.style.keyHintOffsetX)
+                key.keyHintOffsetY = resolveOffset(textKey.keyHintOffsetY, selfConfig.keyHintOffsetY, theme.style.keyHintOffsetY)
+                key.keyPressOffsetX = resolveOffset(textKey.keyPressOffsetX, selfConfig.keyPressOffsetX, theme.style.keyPressOffsetX)
+                key.keyPressOffsetY = resolveOffset(textKey.keyPressOffsetY, selfConfig.keyPressOffsetY, theme.style.keyPressOffsetY)
 
                 key.x = xPos
                 key.y = yPos
@@ -479,6 +507,11 @@ class Keyboard(
         return if (on) setModifier(keycode, keepOn) else setModifier(keycode, keyDown)
     }
 
+    fun resetShift() {
+        mShiftKey?.setOn(false)
+        setModifier(KeyEvent.META_SHIFT_ON, false)
+    }
+
     fun refreshModifier(): Boolean {
         // 这里改为了一次性重置全部修饰键状态并返回TRUE刷新UI，可能有bug
         var result = false
@@ -571,3 +604,42 @@ class Keyboard(
         const val SEARCH_DISTANCE = 1.4f
     }
 }
+
+/** Positive-wins cascade for gaps and heights: `0`/null falls through to the style value. */
+private fun resolvePositive(
+    config: Int?,
+    style: Int,
+    unit: (Int) -> Int = { it },
+): Int = if (config != null && config > 0) unit(config) else unit(style)
+
+/** Non-negative-wins cascade; `-1` is the absent sentinel while `0` is a legal override. */
+private fun resolveNonNegative(
+    config: Float?,
+    style: Float,
+): Float = if (config != null && config >= 0f) config else style
+
+/** Int overload of [resolveNonNegative]. */
+private fun resolveNonNegative(
+    config: Int?,
+    style: Int,
+): Int = if (config != null && config >= 0) config else style
+
+/** Non-zero-wins cascade for offsets: key -> keyboard -> style, negatives kept. */
+private fun resolveOffset(
+    key: Float,
+    keyboard: Float,
+    style: Float,
+): Float = if (key != 0f) {
+    key
+} else if (keyboard != 0f) {
+    keyboard
+} else {
+    style
+}
+
+/** Landscape value when in landscape and the theme provides one, otherwise the portrait value. */
+private fun pickLandscape(
+    value: Int,
+    landscapeValue: Int,
+    landscape: Boolean,
+): Int = if (landscape && landscapeValue > 0) landscapeValue else value

@@ -15,7 +15,6 @@ import com.osfans.trime.core.RimeLifecycle
 import com.osfans.trime.core.RimeMessage
 import com.osfans.trime.core.lifecycleScope
 import com.osfans.trime.core.whenReady
-import com.osfans.trime.data.sync.RimeDataSync
 import com.osfans.trime.ui.main.LogActivity
 import com.osfans.trime.util.DeployNotification
 import com.osfans.trime.util.appContext
@@ -23,8 +22,6 @@ import com.osfans.trime.util.readText
 import com.osfans.trime.util.subprocess
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
@@ -36,9 +33,9 @@ import kotlin.concurrent.withLock
 /**
  * Manage the singleton instance of [Rime]
  *
- * To use rime, client should call [createSession] to obtain a [RimeSession],
- * and call [destroySession] on client destroyed. Client should not leak the instance of [RimeApi],
- * and must use [RimeSession] to access rime functionalities.
+ * To use rime, client should call [connect] to obtain a [RimeConnection],
+ * and call [disconnect] on client destroyed. Client should not leak the instance of [RimeApi],
+ * and must use [RimeConnection] to access rime functionalities.
  *
  * The instance of [Rime] always exists,but whether the dispatcher runs and callback works depend on clients, i.e.
  * if no clients are connected, [Rime.finalize] will be called.
@@ -48,28 +45,22 @@ import kotlin.concurrent.withLock
  * Adapted from [fcitx5-android/FcitxDaemon.kt](https://github.com/fcitx5-android/fcitx5-android/blob/364afb44dcf0d9e3db3d43a21a32601b2190cbdf/app/src/main/java/org/fcitx/fcitx5/android/daemon/FcitxDaemon.kt)
  */
 object RimeDaemon {
-    private const val STARTUP_RETRY_DELAY_MS = 1_000L
-    private const val STARTUP_RETRY_MAX_ATTEMPTS = 30
-
     private val realRime by lazy { Rime() }
 
     private val rimeImpl by lazy { object : RimeApi by realRime {} }
 
-    private val sessions = mutableMapOf<String, RimeSession>()
+    private val connections = mutableMapOf<String, RimeConnection>()
 
     private val lock = ReentrantLock()
-
-    @Volatile
-    private var startupRetryJob: Job? = null
 
     /** A finalize request that arrived while the engine was still starting (F04). */
     private var stopPending = false
 
-    private fun establish(name: String) = object : RimeSession {
-        private inline fun <T> ensureEstablished(block: () -> T) = if (name in sessions) {
+    private fun establish(name: String) = object : RimeConnection {
+        private inline fun <T> ensureEstablished(block: () -> T) = if (name in connections) {
             block()
         } else {
-            throw IllegalStateException("Session $name is not established")
+            throw IllegalStateException("Connection $name is not established")
         }
 
         override fun <T> run(block: suspend RimeApi.() -> T): T = ensureEstablished {
@@ -94,60 +85,53 @@ object RimeDaemon {
             get() = realRime.lifecycle.lifecycleScope
     }
 
-    private fun tryStartRimeLocked(): Boolean {
+    private fun tryStartRimeLocked(): Boolean = realRime.lifecycle.currentState != RimeLifecycle.State.STOPPED || realRime.startup()
+
+    /**
+     * Start Rime if a previous attempt was refused because its preconditions were not
+     * met. [Rime.startup] only fails on a precondition (storage unavailable, or not
+     * stopped), so callers should invoke this whenever such a precondition may have
+     * changed: after the user grants access to a data directory, and when a new input
+     * session starts. Startup is refused right after a reboot, when the SAF grant and
+     * emulated external storage are not reachable before the first unlock; this covers
+     * that case without keeping a retry timer alive.
+     *
+     * @return true when rime is starting or already usable, false when startup was
+     * refused again (then nothing is running and a later call may still succeed).
+     */
+    fun ensureRimeStarted(): Boolean = lock.withLock {
         if (realRime.lifecycle.currentState != RimeLifecycle.State.STOPPED) {
-            return true
+            return@withLock true
         }
-        return realRime.startup()
+        if (connections.isEmpty()) {
+            return@withLock false
+        }
+        tryStartRimeLocked().also {
+            if (it) Timber.i("Rime started on demand")
+        }
     }
 
-    private fun scheduleStartupRetry() {
-        if (startupRetryJob?.isActive == true) return
-        Timber.i("Scheduling Rime startup retry until storage is available")
-        startupRetryJob =
-            TrimeApplication.getInstance().coroutineScope.launch {
-                repeat(STARTUP_RETRY_MAX_ATTEMPTS) { attempt ->
-                    delay(STARTUP_RETRY_DELAY_MS)
-                    if (sessions.isEmpty()) return@launch
-                    if (realRime.lifecycle.currentState != RimeLifecycle.State.STOPPED) return@launch
-                    if (!RimeDataSync.isStorageAvailable(appContext)) {
-                        Timber.d("Rime startup retry ${attempt + 1}: storage still unavailable")
-                        return@repeat
-                    }
-                    val started =
-                        lock.withLock {
-                            if (sessions.isEmpty()) return@launch
-                            tryStartRimeLocked()
-                        }
-                    if (started) {
-                        Timber.i("Rime started after storage became available")
-                        return@launch
-                    }
-                }
-                Timber.w("Rime startup retry exhausted while sessions remain connected")
+    fun connect(name: String): RimeConnection = lock.withLock {
+        if (name in connections) {
+            return@withLock connections.getValue(name)
+        }
+        if (realRime.lifecycle.currentState == RimeLifecycle.State.STOPPED) {
+            Timber.d("RimeDaemon start rime")
+            if (!realRime.startup()) {
+                Timber.w("Rime startup refused; retrying when an input session starts")
             }
+        }
+        val connection = establish(name)
+        connections[name] = connection
+        return@withLock connection
     }
 
-    fun createSession(name: String): RimeSession = lock.withLock {
-        if (name in sessions) {
-            return@withLock sessions.getValue(name)
-        }
-        if (!tryStartRimeLocked()) {
-            scheduleStartupRetry()
-        }
-        val session = establish(name)
-        sessions[name] = session
-        return@withLock session
-    }
-
-    fun destroySession(name: String): Unit = lock.withLock {
-        if (name !in sessions) {
+    fun disconnect(name: String): Unit = lock.withLock {
+        if (name !in connections) {
             return
         }
-        sessions -= name
-        if (sessions.isEmpty()) {
-            startupRetryJob?.cancel()
-            startupRetryJob = null
+        connections -= name
+        if (connections.isEmpty()) {
             requestFinalizeLocked()
         }
     }
@@ -169,9 +153,9 @@ object RimeDaemon {
     }
 
     /**
-     * Reuse a session for remote service
+     * Reuse a connection for remote service
      */
-    fun getFirstSessionOrNull() = sessions.firstNotNullOfOrNull { it.value }
+    fun getFirstConnectionOrNull() = connections.firstNotNullOfOrNull { it.value }
 
     private var restartId = 0
 
@@ -188,7 +172,7 @@ object RimeDaemon {
                     RimeLifecycle.State.READY -> {
                         val stopNow =
                             lock.withLock {
-                                val stop = DeferredStopPolicy.shouldStopOnReady(stopPending, sessions.size)
+                                val stop = DeferredStopPolicy.shouldStopOnReady(stopPending, connections.size)
                                 stopPending = false
                                 stop
                             }
@@ -199,10 +183,10 @@ object RimeDaemon {
                             // 停止后在锁内复核会话数，仍有会话就按既有路径把引擎拉回来，
                             // 消除「有会话却没有引擎」的窗口。
                             lock.withLock {
-                                if (DeferredStopPolicy.shouldRestartAfterFinalize(sessions.size)) {
+                                if (DeferredStopPolicy.shouldRestartAfterFinalize(connections.size)) {
                                     Timber.i("A session reconnected while finalizing, restart rime")
                                     if (!tryStartRimeLocked()) {
-                                        scheduleStartupRetry()
+                                        Timber.e("Failed to restart rime after deferred stop")
                                     }
                                 }
                             }
@@ -230,7 +214,7 @@ object RimeDaemon {
     }
 
     /**
-     * Restart Rime instance to deploy while keep the session
+     * Restart Rime instance to deploy while keep the connection
      */
     fun restartRime(fullCheck: Boolean = false) = lock.withLock {
         val id = restartId++
@@ -245,14 +229,16 @@ object RimeDaemon {
             }
         }
         realRime.finalize()
-        if (!tryStartRimeLocked()) {
-            scheduleStartupRetry()
-        }
+        realRime.startup()
         TrimeApplication.getInstance().coroutineScope.launch {
             realRime.lifecycle.whenReady {
                 notificationManager.cancel(id)
             }
         }
+    }
+
+    fun stopRime() {
+        realRime.finalize()
     }
 
     private suspend fun handleRimeMessage(it: RimeMessage<*>) {

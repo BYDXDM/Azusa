@@ -6,7 +6,6 @@
 
 package com.osfans.trime.data.theme
 
-import com.osfans.trime.data.theme.model.ColorScheme
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.BehaviorSpec
 import io.kotest.matchers.shouldBe
@@ -21,18 +20,10 @@ class ThemeScopeTest :
     BehaviorSpec({
         val theme = ThemeTestSupport.decodeBuiltinTheme("trime.yaml")
 
-        fun scope() = ThemeScope(theme) { value ->
-            val digits =
-                when {
-                    value.startsWith("#") -> value.substring(1)
-                    value.startsWith("0x", ignoreCase = true) -> value.substring(2)
-                    else -> null
-                }
-            digits?.let { runCatching { java.lang.Long.parseLong(it, 16).toInt() }.getOrNull() }
-        }
+        fun scope() = ThemeScope(theme, ThemeTestSupport::parseHexColor)
 
-        val schemeA = ColorScheme("a", mapOf("candidate_text_color" to "#112233"))
-        val schemeB = ColorScheme("b", mapOf("candidate_text_color" to "#445566"))
+        val schemeA = mapOf("candidate_text_color" to "#112233")
+        val schemeB = mapOf("candidate_text_color" to "#445566")
 
         Given("a fresh scope before any activation") {
             val fresh = scope()
@@ -72,7 +63,7 @@ class ThemeScopeTest :
             Then("the colors view is replaced with the new scheme's values") {
                 s.activeColorScheme shouldBe schemeB
                 s.colors shouldNotBe colorsBefore
-                s.colors.candidateTextColor shouldBe 0x445566
+                s.colors.candidateTextColor shouldBe 0xFF445566.toInt()
             }
         }
         Given("a scope activated in landscape with a landscape variant") {
@@ -93,7 +84,7 @@ class ThemeScopeTest :
         }
         Given("a scope with an unresolvable scheme key") {
             val s = scope()
-            s.updateScheme(ColorScheme("c", mapOf("candidate_text_color" to "not-a-color")))
+            s.updateScheme(mapOf("candidate_text_color" to "not-a-color"))
             Then("activation succeeds and the key throws when read") {
                 shouldThrow<IllegalArgumentException> { s.colors.candidateTextColor }
             }

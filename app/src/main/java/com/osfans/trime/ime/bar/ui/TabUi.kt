@@ -54,13 +54,13 @@ class TabUi(
         typeface = Typeface.defaultFromStyle(Typeface.BOLD)
         gravity = gravityVerticalCenter
         // TextView.textSize 已是 sp 语义，不要再包 sp()（会乘两次 density）。
-        textSize = theme.generalStyle.candidateTextSize
+        textSize = theme.style.candidateTextSize
         setTextColor(scope.colors.keyTextColor)
     }
 
     private var external: View? = null
 
-    private val size = ctx.dp(theme.generalStyle.effectiveCandidateBarHeight)
+    private val size = ctx.dp(theme.style.effectiveCandidateBarHeight)
 
     override val root =
         constraintLayout {

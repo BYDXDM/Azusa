@@ -1,4 +1,4 @@
-/*
+﻿/*
  * SPDX-FileCopyrightText: 2015 - 2026 Rime community
  *
  * SPDX-License-Identifier: GPL-3.0-or-later
@@ -288,7 +288,7 @@ class LocalApiServer(
         val previousCommit = readLastCommit()
         val pressed =
             onMain {
-                val window = service.apiInputView?.apiKeyboardWindow ?: return@onMain false
+                val window = service.apiInputView?.apiKeyboardPage ?: return@onMain false
                 window.pressKeyByLabelForApi(label)
             }
         if (!pressed) return ApiResponse(200, errorJson("key not found"))
@@ -297,7 +297,7 @@ class LocalApiServer(
         settleLastCommit(previousCommit)
         val (keyboardId, lastCommit) =
             onMain {
-                val window = service.apiInputView?.apiKeyboardWindow
+                val window = service.apiInputView?.apiKeyboardPage
                 (window?.apiCurrentKeyboardId ?: "") to service.apiLastCommittedText
             }
         return ApiResponse(
@@ -314,7 +314,7 @@ class LocalApiServer(
         val id = json.optString("id", "")
         if (id.isEmpty()) return ApiResponse(400, errorJson("bad request"))
         val window =
-            onMain { service.apiInputView?.apiKeyboardWindow }
+            onMain { service.apiInputView?.apiKeyboardPage }
                 ?: return ApiResponse(500, errorJson("keyboard not ready"))
         // switchKeyboard 自己再投递一次主线程任务做挂载，紧跟的空任务保证挂载已完成。
         onMain { window.switchKeyboard(id) }
@@ -360,7 +360,7 @@ class LocalApiServer(
         }
         val ui =
             onMain {
-                val window = service.apiInputView?.apiKeyboardWindow
+                val window = service.apiInputView?.apiKeyboardPage
                 UiState(
                     keyboardId = window?.apiCurrentKeyboardId ?: "",
                     symbolsReturnId = window?.apiSymbolsReturnKeyboardId ?: "",
