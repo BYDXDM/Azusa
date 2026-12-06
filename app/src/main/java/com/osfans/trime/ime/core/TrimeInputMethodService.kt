@@ -465,15 +465,26 @@ open class TrimeInputMethodService : LifecycleInputMethodService() {
                                     commitText(digit.toChar().toString())
                                 } else if (keyCode != KeyEvent.KEYCODE_UNKNOWN) {
                                     // recognized keyCode
-                                    sendDownUpKeyEvent(
-                                        keyCode,
-                                        it.modifiers.metaState or meta(
-                                            alt = it.modifiers.alt,
-                                            shift = it.modifiers.shift,
-                                            ctrl = it.modifiers.ctrl,
-                                            meta = it.modifiers.meta,
-                                        ),
-                                    )
+                                    val delivered =
+                                        sendDownUpKeyEvent(
+                                            keyCode,
+                                            it.modifiers.metaState or meta(
+                                                alt = it.modifiers.alt,
+                                                shift = it.modifiers.shift,
+                                                ctrl = it.modifiers.ctrl,
+                                                meta = it.modifiers.meta,
+                                            ),
+                                        )
+                                    // 无修饰键的退格被目标应用拒收（远程桌面/串流类应用的
+                                    // InputConnection 不处理真实按键事件）时退回到文本接口，
+                                    // 否则表现为「退格键完全没反应」。
+                                    if (!delivered &&
+                                        keyCode == KeyEvent.KEYCODE_DEL &&
+                                        it.modifiers.metaState == 0
+                                    ) {
+                                        Timber.d("backspace: key event rejected -> deleteSurroundingText")
+                                        currentInputConnection?.deleteSurroundingText(1, 0)
+                                    }
                                     if (it.modifiers.ctrl && keyCode == KeyEvent.KEYCODE_C) clearTextSelection()
                                 } else {
                                     if (it.value.value > 0) {
@@ -638,7 +649,14 @@ open class TrimeInputMethodService : LifecycleInputMethodService() {
             // 按下只插入换行、发不出去（发送键被显示成换行的同一个根因）。
             if (actionId != EditorInfo.IME_ACTION_UNSPECIFIED && !actionLabel.isNullOrEmpty()) {
                 Timber.d("returnKey: custom action actionId=$actionId")
-                if (ic != null) ic.performEditorAction(actionId) else sendDownUpKeyEvents(KeyEvent.KEYCODE_ENTER)
+                // performEditorAction 会如实返回「应用有没有接住这个动作」。远程桌面/串流
+                // 类应用（如 UU 远程）不实现 onEditorAction，返回 false 时若不回退，
+                // 表现就是「按了发送什么都没发生」。
+                val handled = ic?.performEditorAction(actionId) ?: false
+                if (!handled) {
+                    Timber.d("returnKey: custom action rejected -> raw ENTER")
+                    sendDownUpKeyEvents(KeyEvent.KEYCODE_ENTER)
+                }
                 return
             }
             if (inputType and InputType.TYPE_MASK_CLASS == InputType.TYPE_NULL) {
@@ -659,9 +677,12 @@ open class TrimeInputMethodService : LifecycleInputMethodService() {
                             inputType and InputType.TYPE_TEXT_FLAG_MULTI_LINE != 0
                     if (multiLineText && imeOptions and EditorInfo.IME_FLAG_NO_ENTER_ACTION != 0) {
                         Timber.d("returnKey: multiline w/o action -> performEditorAction SEND")
-                        if (ic != null) {
-                            ic.performEditorAction(EditorInfo.IME_ACTION_SEND)
-                        } else {
+                        // 远程桌面/串流类应用（如 UU 远程）的转发输入框不实现
+                        // onEditorAction，performEditorAction 会返回 false：这时改发
+                        // 真实 Enter 才有反应，否则按下去远端什么都不发生。
+                        val handled = ic?.performEditorAction(EditorInfo.IME_ACTION_SEND) ?: false
+                        if (!handled) {
+                            Timber.d("returnKey: SEND rejected -> raw ENTER")
                             sendDownUpKeyEvents(KeyEvent.KEYCODE_ENTER)
                         }
                     } else {
@@ -679,7 +700,11 @@ open class TrimeInputMethodService : LifecycleInputMethodService() {
 
                 else -> {
                     Timber.d("returnKey: performEditorAction action=$action")
-                    if (ic != null) ic.performEditorAction(action) else sendDownUpKeyEvents(KeyEvent.KEYCODE_ENTER)
+                    val handled = ic?.performEditorAction(action) ?: false
+                    if (!handled) {
+                        Timber.d("returnKey: action rejected -> raw ENTER")
+                        sendDownUpKeyEvents(KeyEvent.KEYCODE_ENTER)
+                    }
                 }
             }
         }
@@ -1310,7 +1335,10 @@ open class TrimeInputMethodService : LifecycleInputMethodService() {
         if (metaState and KeyEvent.META_SYM_ON != 0) {
             sendDownKeyEvent(eventTime, KeyEvent.KEYCODE_SYM)
         }
-        sendDownKeyEvent(eventTime, keyEventCode, metaState)
+        // 主键 down 事件的投递结果必须如实返回：远程桌面/串流类应用（如 UU 远程）的
+        // InputConnection 会拒收真实按键事件，调用方只有拿到 false 才能退回到
+        // deleteSurroundingText 这类文本接口（见 handleRimeMessage 的 KEYCODE_DEL 分支）。
+        val delivered = sendDownKeyEvent(eventTime, keyEventCode, metaState)
         sendUpKeyEvent(eventTime, keyEventCode, metaState)
         if (metaState and KeyEvent.META_SYM_ON != 0) {
             sendUpKeyEvent(eventTime, KeyEvent.KEYCODE_SYM)
@@ -1327,7 +1355,7 @@ open class TrimeInputMethodService : LifecycleInputMethodService() {
         if (metaState and KeyEvent.META_ALT_ON != 0) {
             sendUpKeyEvent(eventTime, KeyEvent.KEYCODE_ALT_LEFT)
         }
-        return true
+        return delivered
     }
 
     private fun forwardKeyEvent(event: KeyEvent): Boolean {

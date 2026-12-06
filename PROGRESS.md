@@ -366,3 +366,23 @@ CI 用 `BUILD_ABI: arm64-v8a` 只出真机 ABI，见 `.github/workflows/build-fo
   test-results files=51 tests=539 failures=0 errors=0 skipped=0；APK `trime-arm64-v8a-debug.apk` 34,513,661 B。
 - 遗留：`ime/core/EditorEnterAction.kt` 目前只有自己的单测在引用，生产代码（`EnterKeyDisplayDelegate.labelFrom` 与
   `TrimeInputMethodService.handleReturnKey`）仍各写一份等价逻辑——三处判定必须同步，属已知的重复点。
+
+## 8. 回车/退格在远程桌面类应用里的静默失效（2026-12-06）
+
+现象（用户报障，网易 UU 远程）：回车键显示「发送」按下去只插换行；点过「下一项」之后键面变成「换行」，退格彻底没反应。
+
+根因：远程桌面/串流类应用的转发输入框不实现 `onEditorAction`，也不处理真实按键事件；
+`InputConnection.performEditorAction` 与 `sendKeyEvent` 会如实返回 false 而不抛异常，
+旧代码把这些返回值全部丢掉，于是「投递失败」被当成「已投递」，表现就是按键毫无反应。
+
+改动（全部在 `ime/core/TrimeInputMethodService.kt`）：
+- `sendDownUpKeyEvent` 原本末尾硬编码 `return true`，改为返回 down 事件 `sendDownKeyEvent` 的真实结果。
+- `handleRimeMessage` 的虚拟键分支捕获该结果；无修饰键的 `KEYCODE_DEL` 被拒收时退回 `deleteSurroundingText(1, 0)`。
+- `handleReturnKey` 三处 `performEditorAction`（自定义 action / 多行文本框派发 SEND / 其它标准动作）改为检查返回值，
+  失败时改发真实 `KEYCODE_ENTER`。
+
+验收：`.gradlew.bat --no-daemon :app:assembleDebug :app:testDebugUnitTest -PbuildABI=arm64-v8a` →
+BUILD SUCCESSFUL in 47s；test-results files=51 tests=539 failures=0 errors=0 skipped=0；
+APK `trime-arm64-v8a-debug.apk` 34,748,257 B。
+未做真机复现：真机不在手边，模拟器驱动不了本应用 MainActivity（见第 6 节模拟器结论）。
+
