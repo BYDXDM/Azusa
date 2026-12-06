@@ -1,45 +1,177 @@
-# PROGRESS — Trime 安装后无法输入中文 修复记录
+# 上游合并侦察报告
 
-## 目标 / 步骤 / 最大风险（≤10 行）
-- 目标：修好已安装 APK 无法输入中文的问题；启用输入法后在普通文本框键入拼音能看到真实 Rime 中文候选并提交，且保留中英切换与现有键盘功能。
-- 步骤：①基线核对 ②模拟器复现断点（证据链：资源打包→同步→部署→选中方案→键入→候选）③先写复现断点的自动化测试 ④最小修复 ⑤按 CI 顺序全量验证 ⑥模拟器干净安装验收（nihao→中文→提交，中英切换）。
-- 初步代码证据（待运行时确认）：主题 trime.yaml 的 my_pinyin/my_english 把字母键 `label`（主显示文本）写成角标数字/符号，字母全部被顶掉，键盘看起来是数字符号盘；行 3 还多出一个重复的 `l` 键，与主题头部注释“Z 行 7 键”矛盾。
-- 最大风险：若运行时证明部署层另有断点（方案未部署/未选中），需在白名单内追加修复；主题字段改动只允许恢复“字母为主、角标在上”的原设计，不得动外观风格。
+- 状态：**hand_back** —— 等 `develop` 合入 A–E 五本成果后重派
+- 日期：2026-12-06
+- 现场：worktree `D:\ai\work\wt-merge`，分支 `feat/merge-upstream`，基点 `develop` @ `ab82f787`
+- 本次范围：**只做侦察与预算，未执行任何写历史操作**（无 merge / rebase / cherry-pick / merge --no-commit / push）
 
-## 任务 0 基线核对（2026-10-01）
-- `git status --short` → 空（干净）；`git rev-parse --short HEAD` → `f49c008c`（与任务书一致）。
-- `./gradlew.bat spotlessCheck :app:testDebugUnitTest --console=plain` → **BUILD SUCCESSFUL in 12m 26s**；测试报告统计 `app/build/test-results/testDebugUnitTest/`：**tests=314，failures=0，skipped=0**（≥基线 290，0 失败 0 跳过）。
-- `Get-Command adb` 等价检查：adb 不在 PATH；`D:\Android\Sdk\platform-tools\adb.exe` 存在，`adb devices -l` 初始无设备（后续启动专用 smoke 模拟器：Android 15 / API 35）。
-- 代码链路已逐层核对：DataManager.sync()（资产 checksum 增量复制 + 首次写用户 default.custom.yaml，schema_list=luna_pinyin/luna_pinyin_simp）→ Rime.startup→startupRime(fullCheck) → 键盘 Eisu_toggle→KEYCODE_EISU→switchKeyboard、Mode_switch→SWITCH_CHARSET→ascii_mode、字母 click→processKey 进 Rime；初始键盘 smartMatchKeyboard/pickFallbackKeyboard 兜底选 my_pinyin。
-- 环境备注（不改仓库）：①wrapper 下载 gradle-9.7.1 直连超时，改用 curl 直下放入 `~/.gradle/wrapper/dists`；②项目路径含中文，AGP 拒绝构建 → 在**用户级** `~/.gradle/gradle.properties` 加 `android.overridePathCheck=true`（仓库文件零改动）；③应用户要求 C 盘瘦身的 `.gradle`(6.8G) 与 AVD(4.4G) 已迁至 `D:\Android\gradle-home`、`D:\Android\avd`，并 setx `GRADLE_USER_HOME`/`ANDROID_AVD_HOME`（C 盘余量 22G→55G）；④本机无 `make`，CI 的 `make patch-apply` 以等效原句 `git apply --directory=app/src/main/jni/librime-lua-deps patches/lua.patch` 执行（已应用成功）；⑤OpenCC 插件硬编码 `python3`，本机仅有 WindowsApps 占位 stub → 用 `C:\Python314\python.exe` 复制为 `D:\Android\shims\python3.exe` 并前置 PATH（仓库零改动）。
+---
 
-## 验证日志
-- [待补] 修复前模拟器复现、干净安装验收（JVM 单测加载不了 librime，这两项只能真机做）。
+## 1. 为什么此刻停下
 
-### 2026-10-04 补充
+`develop` 仍是 `ab82f787`。同仓库另外五条分支全部停在同一 commit：
 
-- **自动化测试 / 全量验证：已完成。**
-  `./gradlew.bat spotlessCheck :app:testDebugUnitTest --console=plain` → `BUILD SUCCESSFUL`
-  （34 个测试类、**348 用例、0 失败 0 跳过**）。
-- 新增守卫（`ProductionKeyboardTypingTest`）：preset 悬空检查、`schema_list` 部署基座检查。
-  反向验证过非空转：去掉 `mydomain.schema.yaml` 的顶层 `translator:` 后判定为 BROKEN。
-- 另修：中英切换的键盘联动（`KeyboardWindow.onRimeOptionUpdated` 原先只认 `_keyboard_*` /
-  `_key_*`，`ascii_mode` 变化时键盘不换）；`default.custom.yaml` 里删掉无效的
-  `"punctuator/half_shape": false` 与静默无效的 `translator/*` 三条。
-  详见 `ISSUE-ANALYSIS.md` §7。
-- **待做**：真机复现/验收；以及提交前必须排除 `shared/*.yaml` 的硬链接 typechange
-  （见 `ISSUE-ANALYSIS.md` §7.5）。
+| worktree | 分支 | HEAD |
+|---|---|---|
+| trime-build | develop | ab82f787 |
+| wt-ai | feat/ai-polish | ab82f787 |
+| wt-clean | feat/perf-clean | ab82f787 |
+| wt-contrast | feat/adaptive-contrast | ab82f787 |
+| wt-data | feat/data-layer | ab82f787 |
+| wt-voice | feat/voice | ab82f787 |
 
-### 2026-10-05 补充：干净安装验收已完成（模拟器）
+任务书第 1 步的前置条件（「develop 已包含前面几本任务的成果」）不成立，因此按任务书停下，只保留本次量出的规模数据，供五本落地后直接开工。
 
-在 AVD `smoke`（Android 15 / API 35 / x86_64）上用 **release 包**做 `pm uninstall` → `install`
-的全新安装验收：
+## 2. 基线测试（在本分支 ab82f787 上跑）
 
-- **抓到并修掉真正的阻断点**：`data/sync/RimeStartupGate.kt` 的
-  `if (!storageChoiceDone) return true` 在默认配置下必然成立（默认
-  `dataStorageMode=EXTERNAL_SYNC` + 空 tree URI），于是**全新安装时 Rime 根本不启动**
-  → `ThemeScope is not ready yet; deferring input view creation` → 键盘整块空白。
-  已恢复 fork 原本的语义（「从未做过存储选择」按应用内存储直接启动）并补测试。
-- 修复后：Rime 正常部署（`mydomain.prism.bin` / `.table.bin` / `.reverse.bin` 齐全），
-  键盘渲染正常，**点 `nihao` 出候选 `你好 你 里`**，中英切换双向、Shift 出大写、联想候选均正常。
-- 全量单测 353 用例 / 0 失败。详见 `ISSUE-ANALYSIS.md` §9。
+| 项 | 值 |
+|---|---|
+| 命令 | `.\gradlew.bat :app:testDebugUnitTest --no-daemon` |
+| 结果 | BUILD SUCCESSFUL in 1m45s，39 actionable tasks: 39 executed |
+| 用例数 | **502** |
+| skipped | **0** |
+| failures / errors | 0 / 0 |
+| 测试类 | 51 个 XML（`app\build\test-results\testDebugUnitTest`） |
+| 纯执行耗时 | 5.1 s（不含 Gradle 配置与编译） |
+| 日志 | `D:\ai\work\ime-goals\merge-baseline-test.log` |
+
+用例数与 skipped 由 `app\build\test-results\testDebugUnitTest\*.xml` 的 `tests=` / `skipped=` 属性累加得出；跑前先记录目录 mtime，跑后确认 mtime 已变（`2026-12-06T02:04:57Z` = 本地 10:04:57），确保读的是本次结果而不是历史残留。
+
+**合并后的验收基线就是这 502 / 0 / 0。**
+
+## 3. 上游未合提交数
+
+| 项 | 值 |
+|---|---|
+| 上游远端 | `https://github.com/osfans/trime.git` |
+| 上游默认分支 | **`develop`**（不是 master / main，由 `git ls-remote --symref` 实测） |
+| `upstream/develop` | `93cd488fdbdefb7d4ecdd3b9520645d264c07885` |
+| 合并基点 | `411ed71653769849d73c90fada5c4226e943497c` |
+| **未合提交数** `git rev-list --count develop..upstream/develop` | **127**（与任务书的 127 一致，说明任务书写就时上游也停在这个位置） |
+| 本地领先 `git rev-list --count upstream/develop..develop` | 115 |
+
+## 4. 冲突规模（只读估算）
+
+| 指标 | 数值 | 来源命令 |
+|---|---|---|
+| 上游自基点改动文件 | 302 | `git diff --name-only 411ed716..upstream/develop` |
+| 本地自基点改动文件 | 353 | `git diff --name-only 411ed716..develop` |
+| 两侧**都碰过**的文件 | 78 | 对上两条清单排序后求交集（`Sort-Object` + `Compare-Object`） |
+| **精确冲突文件** | **71** | `git merge-tree --write-tree --name-only develop upstream/develop` |
+| ├ 内容冲突（双方改同一块） | 42 | 同上 |
+| ├ modify/delete（一方改、一方删） | 25 | 同上 |
+| └ file location（本地新增，上游要挪目录） | 4 | 同上 |
+
+`git merge-tree --write-tree` 是本仓库估规模的关键命令：**它只读，不写工作区、不产生 MERGE_HEAD、不需要干净的树**，直接给出三方合并后的树与冲突清单，正是任务书禁止 `merge --no-commit` 试算时唯一安全的替代。退出码 1 即代表有冲突（正常现象，不是命令失败）；result tree `3d886159a2fda88496fac25591cc99af6dba7eb1`。
+
+**注意 78 → 71 的落差**：78 个文件两侧都碰过，但其中 7 个能自动合并（改动落在不同区域），真正需要人手的只有 71 个。
+
+逐文件明细见 `MERGE_LOG.md`。
+
+## 5. 只读估算方法（可复现）
+
+```powershell
+# 上游默认分支（别假设 master/main）
+git ls-remote --symref upstream HEAD
+
+# 取上游
+git -c http.proxy=http://127.0.0.1:7890 fetch upstream develop
+
+# 规模
+git rev-list --count develop..upstream/develop     # 127 未合
+git rev-list --count upstream/develop..develop     # 115 本地领先
+git merge-base develop upstream/develop            # 411ed716
+
+# 两侧改动文件 + 交集
+git diff --name-only 411ed716..upstream/develop    # 302
+git diff --name-only 411ed716..develop             # 353
+
+# 精确冲突（只读，唯一安全的"试算"）
+git merge-tree --write-tree --name-only develop upstream/develop
+
+# 重命名映射（判断 rename+modify 这类最难的冲突）
+git diff --name-status -M40% 411ed716 upstream/develop | Select-String "^R"
+
+# 单个文件的本地改动规模
+git diff --numstat 411ed716 develop -- <path>
+```
+
+## 6. 上游这 127 个提交做了什么（结构性变更）
+
+这部分决定了合并的难度——**不是逐行改代码，而是整套包结构换了名**：
+
+| 上游变更 | 本地对应 | 影响 |
+|---|---|---|
+| `daemon/RimeSession.kt` → `daemon/RimeConnection.kt`（R097） | 本地大量代码持有 `RimeSession` | 全仓库 import 与类型改名 |
+| `data/base/{DataChecksums,DataDiff,DataManager}.kt` → `core/data/`（R087/R098…） | 本地 `core/data` 是空包 | 数据层整体搬家 |
+| `data/db/*` → `data/clip/*`（`ClipDatabase`/`ClipboardDao`/`FavoriteDao`…） | 本地 `data/db` 有定制 | 剪贴板/收藏库整体重写 + 新 `LegacyClipMigrator` |
+| `data/sync/` 整包 16 文件删除 | 本地有 `RimeStartupGate`、`SyncPathMap` 定制 | 外部同步功能被上游移除或改写，本地定制要重新找落点 |
+| `ime/window/BoardWindow` 体系 → `ime/page/InputPage` + `InputNavigator` + `InputHost` | 本地 `KeyboardWindow` 有 +324 行定制 | **最重的一处**：窗口体系换成语义不同的页面栈 |
+| `*Window.kt` → `*Page.kt`（Keyboard/Segments/SwitchOption/Liquid/Clipboard） | 本地各有一到数百行定制 | 6 个 rename+modify |
+| `data/theme/{FontManager,KeyActionManager,LiquidData}.kt` 删除，新增 `ThemeFonts`/`ColorScheme`/`ThemeYaml` | 本地引用旧类 | 主题层改名 |
+| `theme.generalStyle` → `theme.style` | 本地新增 `effectiveCandidateBarHeight` 扩展挂在这里 | 扩展函数的接收者要跟着改 |
+| `GeneralStyle` 等模型改 `kotlinx.serialization @Serializable`，新增 `MaybeStringList`/`KeyActionToken` | 本地用 `stringList()` 手写容错 | 上游从框架层解决了本地补丁要解决的问题 |
+| 新增 `trime-reproducible-build` CMake target、`-ffile-prefix-map`、`--build-id=none` | 本地改了同一批 CMake 文件 | 可叠加，但顺序有讲究 |
+| `assets/shared` 9 文件（本地内联 42 文件） | 本地把 luna/stroke/essay 全量内联 | **架构分歧**，见下 |
+
+### 6.1 assets 是架构分歧，不是普通冲突
+
+| 时点 | `assets/shared` 文件数 |
+|---|---|
+| 合并基点 411ed716 | 16 |
+| 上游 develop | 9（删 `luna-pinyin`/`stroke`/`essay` 三个 submodule，加 `pinyin-simp`） |
+| 本地 develop | 42（把三个 submodule 的内容全量内联进仓库） |
+
+本地对 `assets/shared` 的改动是 `+1227334 / -1684`（`essay.txt` +442721、`luna_pinyin.dict.yaml` +669073、`stroke.dict.yaml` +111510）。上游则往相反方向走：把内置方案从仓库里移出去。
+
+这一条**没法用「保留哪一边」解决**，必须在合并前定一个原则（我倾向保留本地：内联是这个 fork 的既有交付形态，改回 submodule 会动打包与首启部署流程）。已在 MERGE_LOG 标为待定。
+
+## 7. 本地定制集中在哪（合并时必须守住）
+
+按「丢了就回归」的程度排：
+
+1. **键盘空白类修复**（`KeyboardWindow`/现在是 `KeyboardPage`，本地 +324 行）
+   - `selectKeyboardName` 兜底必须返回**主题里真实存在的**键盘名，不能返回字面量 `"default"`——fork 主题没有 `default`，返回它就构造出零按键键盘，首次进输入法整块空白。
+   - 符号面板翻页动画后视图必须归位，否则下次挂载跑出屏幕（同样表现为空白）。
+2. **中英切换的记忆污染修复**（`mountKeyboard`/`unmountKeyboard` 的 `syncAsciiMode` / `recordAsciiMode` 参数）：由 `ascii_mode` 变化驱动的换键盘必须传 `false`，否则用户刚切到的状态被打回去，表现为「按了没反应」。
+3. **候选栏字号与高度**：`effectiveCandidateBarHeight` 扩展 + 候选文字不缩放（`scaleMode=None`）+ 18sp 配 32dp 框（`candidatePadding=8`、`candidateSpacing=6f`）。框比字矮会把字上下裁掉。
+4. **回车键直发 Enter**（`returnKeyAsEnter`）：键面显示与行为必须同步（`EnterKeyDisplayDelegate` + `TrimeInputMethodService`）。
+5. **剪贴板**：非法正则容错（`PatternSyntaxException` 不能让协程崩）、去重键 = 时间戳 + 内容（部分应用连续复制时间戳不变）、建议条点击读**实时**剪贴板而非 `lastBean`、键盘显示时补读一次。
+6. **黑名单**（`BlacklistStore` + 分页源过滤 + 候选栏菜单项）。
+7. **键盘背景/横竖屏**（`ColorManager` 的 ImageDecoder/AnimatedImageDrawable、`LandscapeOverlay`）。
+8. **键距用户覆盖**（`resolveUserOverride` + `keyGapOverride`）。
+9. **F07 文档 ID 越界**：`RimeDataProvider.isChildDocumentId` 必须按路径段判定，裸 `startsWith` 会把 `files/folder-sibling/file` 误认成 `files/folder/file` 的子文档。
+10. **用户词典页 launcher 注册时机**：必须在 Fragment `STARTED` 前注册，放在字段初始化而不是 `onCreateView`。
+11. **签名配置 UTF-8 读取**（`ProjectExtensions.kt`）：`Properties.load(InputStream)` 按 ISO-8859-1 解码，仓库路径含中文时 `storeFile` 乱码 → 签名静默失效 → 产物变 `-unsigned.apk`。
+12. **AI 联想 / 本地 HTTP API / TypedCharCounter / EnglishCorrector**（`TrimeInputMethodService` 的大块新增）。
+13. **CMake 插件链**：`RIME_PLUGINS` 含 `librime-predict` + `librime-ai-predict`，且带 Windows 无 Developer Mode 时的软链兜底逻辑。
+
+## 8. 给重派后的施工顺序建议
+
+1. 先合 `assets/shared` 与 `.github` 的 modify/delete（先定原则，后做）；`assets` 若定「保留本地」，把上游新增的 `pinyin-simp` 一并收下。
+2. 再做上游单向删除类的 modify/delete 与 file location（`data/base`→`core/data`、`data/db`→`data/clip`、`*Window`→`*Page`、`window`→`page`），这些是把本地代码**搬位置**，先做完能让后面 42 个内容冲突少一半噪音。
+3. 然后 `RimeSession`→`RimeConnection`、`theme.generalStyle`→`theme.style`、`FontManager`→`theme.fonts` 的机械改名（可批量 sed，但每批之后必须编译）。
+4. 最后才动 6 个 rename+modify（`ClipboardHelper`、`InputFeedbackManager`、`KeyboardPage`、`SegmentsPage`、`SwitchOptionPage`、`LiquidPage`）与 `TrimeInputMethodService`/`InputView` 这类大改，逐个「以上游为骨架、回贴本地定制」。
+5. 全程每批之后跑 `:app:testDebugUnitTest`，以 **502 / 0 skipped / 0 failure** 为不退化的硬线；测试代码本身也在冲突清单里（4 个 theme 测试），改测试之前先确认是「断言过时」还是「行为回归」。
+
+## 9. 环境与坑（本次踩到的）
+
+- **构建槽位**：六路并行只剩约 3–6 GB 空闲内存，`gradle.properties:10` 是 `-Xmx4096M`，第三路必爆。跑 Gradle 前必须抢 `D:\ai\work\ime-goals\.build-slots\slot-{1,2}`，跑完删除；槽 mtime 超 60 分钟视为死锁可直接删。本次实测 10:03:16 抢到 slot-1、10:05:01 释放。
+- **`git fetch` 的退出码**：pwsh 里 `git fetch upstream develop` 即使成功也可能返回 exit 1（git 把进度写 stderr，PowerShell 按 NativeCommandError 处理）。判断成功看 stdout 有没有 `* branch develop -> FETCH_HEAD`，不要只看退出码。
+- **`git merge-tree --write-tree` 退出码 1 = 有冲突，不是失败**，这正是它的正常返回。
+- 上游默认分支用 `git ls-remote --symref` 实测，本仓库是 `develop`。
+
+
+---
+
+## 附：本文件在本次侦察前已有一份内容，被整体替换
+
+本 worktree 的 `PROGRESS.md` 原本是另一份 **37 行**的记录——**「Trime 安装后无法输入中文」修复记录（2026-10-01 ~ 2026-10-05）**，含基线核对、`RimeStartupGate` 卡死的定位过程、干净安装验收结论。本次任务书要求本文件记录合并侦察数据，故整文件被替换。
+
+原文没有丢，可从合并基点取回：
+
+```powershell
+git show ab82f787:PROGRESS.md
+```
+
+其中一条结论对本任务直接有用，已并入第 7 节：**`data/sync/RimeStartupGate.kt` 的 `if (!storageChoiceDone) return true` 在默认配置下必然成立**（默认 `dataStorageMode = EXTERNAL_SYNC` + 空 tree URI），于是全新安装时 Rime 根本不启动 → `ThemeScope is not ready yet` → 键盘整块空白。这个「从未做过存储选择就按应用内存储直接启动」的语义在合并中必须原样保住，而该文件恰好落在 file-location 冲突里（`data/sync/` → `core/data/`）。
