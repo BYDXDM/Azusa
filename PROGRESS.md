@@ -43,3 +43,42 @@
 - 修复后：Rime 正常部署（`mydomain.prism.bin` / `.table.bin` / `.reverse.bin` 齐全），
   键盘渲染正常，**点 `nihao` 出候选 `你好 你 里`**，中英切换双向、Shift 出大写、联想候选均正常。
 - 全量单测 353 用例 / 0 失败。详见 `ISSUE-ANALYSIS.md` §9。
+
+## 2026-12-06 键面自适应衬底（feat/adaptive-contrast）
+
+目标：键面全透明的主题里字母直接浮在背景插画上，暗处看不清 → 在键面**底下**垫一层按当地背景亮度算出来的半透明黑/白，只垫不改色。
+
+改动：
+- `data/theme/AdaptiveContrast.kt`（新）：纯算术（衬底 ARGB、缩略图 3x3 采样、inSampleSize），不引用 Android 类以便 JVM 单测。
+- `data/theme/ColorManager.kt`：解码背景缩略图，按主题开关算每个键的衬底。
+- `ime/keyboard/KeyView.kt`：在键面背景与文字之间画衬底（键底色/按下态/颜色缓存都没动）。
+- `ime/keyboard/KeyboardView.kt`：把键盘尺寸交给 KeyView 做坐标换算。
+- `data/theme/model/GeneralStyle.kt`：新增 `adaptive_key_contrast`，字段 / decode / KNOWN_KEYS 三处同步。
+- `assets/shared/trime.yaml`：style 下新增 `adaptive_key_contrast: 1.0`。
+- `test/.../AdaptiveContrastTest.kt`（新）。
+
+构建口径：`.\.\gradlew.bat :app:assembleDebug -PbuildABI=arm64-v8a` 通过即算过。不带该参数时本机必失败于
+`app/src/main/jni/librime/plugins/librime-lua/thirdparty/lua5.4/liolib.c:706:8: error: call to undeclared function 'fseeko'`
+（NDK r27+ 不再给 32 位 ABI 提供 fseeko；默认 ABI 集合见 `build-logic/convention/src/main/kotlin/Versions.kt:9` 的四个 ABI，
+CI 用 `BUILD_ABI: arm64-v8a` 只出真机 ABI，见 `.github/workflows/build-fork.yml:47`）。属既有环境问题，本次不改构建配置。
+
+测试：`:app:testDebugUnitTest` 52 个 XML / 514 用例 / 0 skipped（与基线一致）。
+
+试错记录（同一处连试 3 次不成就换做法）：
+- `adb exec-out screencap -p > x.png` 在 PowerShell 下写出 UTF-16，PNG 直接损坏 → 改用 `screencap -p /sdcard/x.png` + `adb pull`。
+- 短信 app 的会话输入框点不中（uiautomator 报 `bounds=[0,0][0,0]`，未布局），换 3 个坐标都弹不出键盘 → 改用系统设置的搜索框（`android:id/search_bar` bounds=`[36,477][1044,645]`）。
+- 装包更新后输入法服务不再自 bind（`mBoundToMethod=false`，`ime set` 也无效）→ 先 `am start` 一次应用主界面把进程拉起来，绑定即恢复。
+- 设备端 `shared/` 会被 `DataManager.sync()` 按 assets 校验和覆盖，改设备上的 trime.yaml 无效 → 1.0 / 0.0 只能靠两个 APK 切换。
+
+## 2026-12-06 11:45 收尾：真机取证改用内置「测试输入」面板
+
+- 设备测试统一用内置「测试输入」面板（MainActivity 工具栏第三个图标 → TestInputPanel），不打开外部 app。
+- 交付截图（同一台 EAT0220316001355，1080x2340，同一屏同一背景）：
+  - `shots/panel-1.0.png` = APK `D:\ai\work\ime-goals\out\trime-contrast-1.0.apk`
+  - `shots/panel-0.0.png` = APK `D:\ai\work\ime-goals\out\trime-contrast-0.0.apk`
+  - 对照图 `shots/cmp-panel.png`（左 1.0 / 右 0.0，y1580 起裁切）、放大图 `shots/zoom-panel.png`（x520-1000,y1600-2000 2x，上 1.0 / 下 0.0）。
+- 键盘区（y>=1580）平均绝对差 16.19；按 0.0 侧亮度分箱（1.0 - 0.0）：112-127 +55.1、128-143 +32.0、144-159 +23.4、160-175 +15.2、176-191 +5.0、192-207 +1.8、240-255 -11.1（极亮段与负值受动图帧差影响，preview.gif 是动图）。
+- 视觉结论：1.0 键面被均匀垫白，睫毛/瞳孔/羽毛等深色细节被压下去，字母干净；0.0 的深色睫毛与瞳孔直接穿过 J/H 一带的字形，可读性明显下降。
+- 已修（2026-12-06 12:1x）：自定义背景（`<主题>.custom.yaml` 的 style patch）下 1.0 与 0.0 键面像素完全相同，说明衬底采样到的图与实际画出来的图不是同一张。根因：`ColorManager.keyboardBackgroundThumbnail()` 只从 `colorTable` 取 `KEYBOARD_BACKGROUND`，而实际绘制走 `InputView.kt:182 scope.drawable("keyboard_background")`，后者在色表条目为 `None`/缺失时会回退到 colors 链（`ColorTable.resolveRaw`）。修法：新增 `keyboardBackgroundImageValue()`，按 `resolveDrawable` 的同一顺序解析——先 `ColorTable.Value.Image`，否则走 colors 链，只有确实是图片值才解码。改后 `:app:assembleDebug` 与 52 个 XML / 514 用例全绿；自定义背景的真机对照未重跑，属待补验证项。
+- 风格检查：`.\.\gradlew.bat spotlessApply` 已跑（新增文件补 SPDX 头），`spotlessCheck` 通过；`spotlessCheck` 只注册在根工程，`:app:spotlessCheck` 不存在。
+- 设备清理：push 的 `split.png` / `darkdemo.png` / `trime.custom.yaml` 已删，默认输入法还原为 `com.osfans.trime`。

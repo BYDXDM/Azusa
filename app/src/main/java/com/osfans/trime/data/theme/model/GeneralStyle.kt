@@ -25,6 +25,8 @@ import kotlinx.parcelize.Parcelize
  */
 @Parcelize
 data class GeneralStyle(
+    /** 键面自适应衬底强度：0 = 关闭，1 = 按需垫满；主题里是 adaptive_key_contrast。 */
+    val adaptiveKeyContrast: Float = 1f,
     val autoCaps: Boolean = false,
     val candidateBorder: Int = 0,
     val candidateBorderRound: Float = 0f,
@@ -124,6 +126,7 @@ data class GeneralStyle(
          */
         internal val KNOWN_KEYS: Set<String> =
             setOf(
+                "adaptive_key_contrast",
                 "auto_caps",
                 "background_folder",
                 "candidate_border",
@@ -193,6 +196,7 @@ data class GeneralStyle(
         }
 
         fun decode(node: YamlNode): GeneralStyle = GeneralStyle(
+            adaptiveKeyContrast = node["adaptive_key_contrast"]?.float ?: DEFAULTS.adaptiveKeyContrast,
             autoCaps = node["auto_caps"]?.boolean ?: DEFAULTS.autoCaps,
             candidateBorder = node["candidate_border"]?.int ?: DEFAULTS.candidateBorder,
             candidateBorderRound = node["candidate_border_round"]?.float ?: DEFAULTS.candidateBorderRound,

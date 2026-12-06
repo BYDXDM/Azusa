@@ -10,6 +10,10 @@ name: Azusa
 author: Azusa
 
 style:
+  # 键面自适应衬底强度：按每个键脚下的背景明暗，在键面底下垫一层半透明黑/白，
+  # 让字压在花背景上也能读。1.0 = 按需垫满，0 = 关闭。只垫不改任何配色。
+  adaptive_key_contrast: 1.0
+
   # ---- 字体 ----
   # 仅 latin.ttf 随包（assets/shared/fonts/，经 DataManager.PACKAGED_MIRROR_DIRS
   # 镜像到 <userDataDir>/fonts）。中文槽（candidate/comment/hanb/symbol）留空
