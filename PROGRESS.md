@@ -1,45 +1,47 @@
-# PROGRESS — Trime 安装后无法输入中文 修复记录
+# PROGRESS · 语音输入（feat/voice）
 
-## 目标 / 步骤 / 最大风险（≤10 行）
-- 目标：修好已安装 APK 无法输入中文的问题；启用输入法后在普通文本框键入拼音能看到真实 Rime 中文候选并提交，且保留中英切换与现有键盘功能。
-- 步骤：①基线核对 ②模拟器复现断点（证据链：资源打包→同步→部署→选中方案→键入→候选）③先写复现断点的自动化测试 ④最小修复 ⑤按 CI 顺序全量验证 ⑥模拟器干净安装验收（nihao→中文→提交，中英切换）。
-- 初步代码证据（待运行时确认）：主题 trime.yaml 的 my_pinyin/my_english 把字母键 `label`（主显示文本）写成角标数字/符号，字母全部被顶掉，键盘看起来是数字符号盘；行 3 还多出一个重复的 `l` 键，与主题头部注释“Z 行 7 键”矛盾。
-- 最大风险：若运行时证明部署层另有断点（方案未部署/未选中），需在白名单内追加修复；主题字段改动只允许恢复“字母为主、角标在上”的原设计，不得动外观风格。
+任务书：D:\ai\work\ime-goals\D-语音输入.md
+基线提交：ab82f787（develop），worktree D:\ai\work\wt-voice
 
-## 任务 0 基线核对（2026-10-01）
-- `git status --short` → 空（干净）；`git rev-parse --short HEAD` → `f49c008c`（与任务书一致）。
-- `./gradlew.bat spotlessCheck :app:testDebugUnitTest --console=plain` → **BUILD SUCCESSFUL in 12m 26s**；测试报告统计 `app/build/test-results/testDebugUnitTest/`：**tests=314，failures=0，skipped=0**（≥基线 290，0 失败 0 跳过）。
-- `Get-Command adb` 等价检查：adb 不在 PATH；`D:\Android\Sdk\platform-tools\adb.exe` 存在，`adb devices -l` 初始无设备（后续启动专用 smoke 模拟器：Android 15 / API 35）。
-- 代码链路已逐层核对：DataManager.sync()（资产 checksum 增量复制 + 首次写用户 default.custom.yaml，schema_list=luna_pinyin/luna_pinyin_simp）→ Rime.startup→startupRime(fullCheck) → 键盘 Eisu_toggle→KEYCODE_EISU→switchKeyboard、Mode_switch→SWITCH_CHARSET→ascii_mode、字母 click→processKey 进 Rime；初始键盘 smartMatchKeyboard/pickFallbackKeyboard 兜底选 my_pinyin。
-- 环境备注（不改仓库）：①wrapper 下载 gradle-9.7.1 直连超时，改用 curl 直下放入 `~/.gradle/wrapper/dists`；②项目路径含中文，AGP 拒绝构建 → 在**用户级** `~/.gradle/gradle.properties` 加 `android.overridePathCheck=true`（仓库文件零改动）；③应用户要求 C 盘瘦身的 `.gradle`(6.8G) 与 AVD(4.4G) 已迁至 `D:\Android\gradle-home`、`D:\Android\avd`，并 setx `GRADLE_USER_HOME`/`ANDROID_AVD_HOME`（C 盘余量 22G→55G）；④本机无 `make`，CI 的 `make patch-apply` 以等效原句 `git apply --directory=app/src/main/jni/librime-lua-deps patches/lua.patch` 执行（已应用成功）；⑤OpenCC 插件硬编码 `python3`，本机仅有 WindowsApps 占位 stub → 用 `C:\Python314\python.exe` 复制为 `D:\Android\shims\python3.exe` 并前置 PATH（仓库零改动）。
+## 1. 基线（已完成）
+- `gradlew.bat :app:testDebugUnitTest` on clean ab82f787：BUILD SUCCESSFUL in 4m 2s
+- 汇总 app/build/test-results/testDebugUnitTest/*.xml：files=51 tests=460 failures=0 errors=0 skipped=0
+- 结论：单测必须 ≥ 460 且 skipped = 0
 
-## 验证日志
-- [待补] 修复前模拟器复现、干净安装验收（JVM 单测加载不了 librime，这两项只能真机做）。
+## 2. 设计决定与理由
+1) **底栏怎么腾出 10 权重**：新增「语音」键 10，把「中英」15→10、「换行」15→10，空格保持 30。
+   理由：中英与换行是纯功能键、标签只有一个字符，10 权重已与普通字母键等宽；空格是主输入键，动它手感变化最大。
+   整行：符(10) 123(10) ，(10) 空格(30) 。(10) 语音(10) 中英(10) 换行(10) = 100。
+2) **按下/松手语义**：KeyView 新增 `onActionPressStart`/`onActionRelease` 钩子。按下即开始收音，松手即停（按住说话）。
+3) **点按也要能用**：按下到松手短于 400ms 视为「点一下」，此时不停止而是进入免提模式保持收音，再点一下结束。
+   理由：任务书要求「点按与长按都能触发」；若点按立刻 stop，会表现为「按了没反应」。
+4) **权限**：输入法服务不能自己拉起运行时权限对话框（必须由 Activity 发起）。首次按语音键：Toast + 跳到本应用设置页；
+   之后只留 Toast，不再反复跳转（满足「拒绝后不再反复弹」）。
+5) **结果上屏**：走 `commitText`，不新起 Activity、不抢焦点、不写预编辑区（只在上屏时出现）。
+6) **麦克风释放**（任务书点名最容易漏）：`onEndOfSpeech` → `stopListening`；结果/错误/超时 → `cancel()` + `destroy()` 并打日志
+   `destroy: SpeechRecognizer 已释放，麦克风归还系统`；键盘收起 `onFinishInputView` → `cancel()`；服务销毁 `onDestroy` → `release()`。
 
-### 2026-10-04 补充
+## 3. 校验脚本（已完成）
+- `python tools\check_key_refs.py app\src\main\assets\shared\trime.yaml` → 退出码 0，preset_keys 46 个，全部键名引用可解析
+- `python tools\check_layout.py app\src\main\assets\shared\trime.yaml --verbose` → 退出码 0，10 个键盘每行 100.00
+  - 踩坑：第一次把空格 30→20 且中英/换行 15→10，整行只有 90 → 脚本立刻报 BAD。已按上面的方案改回。
 
-- **自动化测试 / 全量验证：已完成。**
-  `./gradlew.bat spotlessCheck :app:testDebugUnitTest --console=plain` → `BUILD SUCCESSFUL`
-  （34 个测试类、**348 用例、0 失败 0 跳过**）。
-- 新增守卫（`ProductionKeyboardTypingTest`）：preset 悬空检查、`schema_list` 部署基座检查。
-  反向验证过非空转：去掉 `mydomain.schema.yaml` 的顶层 `translator:` 后判定为 BROKEN。
-- 另修：中英切换的键盘联动（`KeyboardWindow.onRimeOptionUpdated` 原先只认 `_keyboard_*` /
-  `_key_*`，`ascii_mode` 变化时键盘不换）；`default.custom.yaml` 里删掉无效的
-  `"punctuator/half_shape": false` 与静默无效的 `translator/*` 三条。
-  详见 `ISSUE-ANALYSIS.md` §7。
-- **待做**：真机复现/验收；以及提交前必须排除 `shared/*.yaml` 的硬链接 typechange
-  （见 `ISSUE-ANALYSIS.md` §7.5）。
+## 4. 构建与单测（已完成）
+- 验收口径：`.gradlew.bat :app:assembleDebug -PbuildABI=arm64-v8a`（与 CI 一致，见 .github/workflows/build-fork.yml:47）。
+  仓库根直接跑 `:app:assembleDebug` 会失败于 `:app:buildCMakeDebug[armeabi-v7a]`：
+  `librime-lua/thirdparty/lua5.4/liolib.c:706:8: error: call to undeclared function 'fseeko'`（:710 ftello）
+  —— NDK 28.0.13004108 + minSdk 21 的 32 位 bionic 没有 fseeko/ftello，**属既有环境问题**，与本次改动无关。
+- `.gradlew.bat --offline assembleDebug testDebugUnitTest -PbuildABI=arm64-v8a` → BUILD SUCCESSFUL in 14s（10:34），
+  产物 `app/build/outputs/apk/debug/trime-arm64-v8a-debug.apk`（25,538,123 B）。
+- 单测汇总（app/build/test-results/testDebugUnitTest/*.xml）：files=52 tests=510 failures=0 errors=0 skipped=0
+  基线：files=51 tests=460 failures=0 errors=0 skipped=0 → 用例数比基线多 50，skipped 仍为 0。
+- 黄金测试同步（app/src/test/.../ThemeGoldenTest.kt 属单测地界）：fork 基准 45→46（preset_keys 新增 Voice）、
+  37→38（my_pinyin 新增语音键），并补了变更注释。
+- ⚠ `syncRimeSharedData` 每次构建都会用子模块 `app/data/rime/luna-pinyin/luna_pinyin.dict.yaml`（70838 行）
+  覆盖 `app/src/main/assets/shared/luna_pinyin.dict.yaml`（提交版本 669072 行；主仓库里该子模块是本地改动 ` M luna_pinyin.dict.yaml`）。
+  构建后必须 `git checkout -- app/src/main/assets/shared/luna_pinyin.dict.yaml` 还原，**不提交**。
 
-### 2026-10-05 补充：干净安装验收已完成（模拟器）
-
-在 AVD `smoke`（Android 15 / API 35 / x86_64）上用 **release 包**做 `pm uninstall` → `install`
-的全新安装验收：
-
-- **抓到并修掉真正的阻断点**：`data/sync/RimeStartupGate.kt` 的
-  `if (!storageChoiceDone) return true` 在默认配置下必然成立（默认
-  `dataStorageMode=EXTERNAL_SYNC` + 空 tree URI），于是**全新安装时 Rime 根本不启动**
-  → `ThemeScope is not ready yet; deferring input view creation` → 键盘整块空白。
-  已恢复 fork 原本的语义（「从未做过存储选择」按应用内存储直接启动）并补测试。
-- 修复后：Rime 正常部署（`mydomain.prism.bin` / `.table.bin` / `.reverse.bin` 齐全），
-  键盘渲染正常，**点 `nihao` 出候选 `你好 你 里`**，中英切换双向、Shift 出大写、联想候选均正常。
-- 全量单测 353 用例 / 0 失败。详见 `ISSUE-ANALYSIS.md` §9。
+## 5. 待做
+- [ ] 真机：正常上屏 / 中途松手停 / 拒绝权限后键盘可用
+- [ ] logcat 释放证据（onEndOfSpeech 之后无残留录音会话）
+- [ ] commit 到 feat/voice

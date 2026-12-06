@@ -66,6 +66,9 @@ private const val CLEAR_CHUNK = 2_000
 /** 分块删除的最大轮数，防止输入框不响应 getExtractedText 时死循环（2000 × 40 = 8 万字）。 */
 private const val CLEAR_MAX_ROUNDS = 40
 
+/** 语音键在主题里的 FUNCTION 命令名，对应 trime.yaml 的 Voice 预设。 */
+private const val VOICE_COMMAND = "voice"
+
 class CommonKeyboardActionListener(override val di: DI) : DIAware {
 
     private val context: ContextThemeWrapper by instance()
@@ -140,6 +143,24 @@ class CommonKeyboardActionListener(override val di: DI) : DIAware {
             override fun onAction(action: KeyAction) = handleAction(action, allowAutoPair = true)
 
             override fun onKeyboardPaging(direction: Int): Boolean = keyboardWindow.swipeSymbolsPage(direction)
+
+            /**
+             * 语音键按下即开始收音（按住说话）。返回 true 让松手只走 [onActionRelease]，
+             * 不会再把 click 动作派发一遍。
+             */
+            override fun onActionPressStart(action: KeyAction): Boolean =
+                when (action.command) {
+                    VOICE_COMMAND -> {
+                        service.startVoiceInput()
+                        true
+                    }
+
+                    else -> false
+                }
+
+            override fun onActionRelease(action: KeyAction) {
+                if (action.command == VOICE_COMMAND) service.stopVoiceInput()
+            }
 
             /**
              * @param allowAutoPair `{xxx}` 文本序列展开出来的按键要传 false：那是主题里
@@ -372,6 +393,11 @@ class CommonKeyboardActionListener(override val di: DI) : DIAware {
                     // 删除键**上滑**：清空（先清待选拼音，再删输入框正文）。
                     // 与单击区分：单击走 KEYCODE_DEL 分支逐字删。
                     "clear_all" -> clearInputAndComposition()
+
+                    // 语音键正常路径由 KeyView 的按下/松手钩子处理（按住说话）；
+                    // 这里兜住没有按压事件的转发路径（浮动窗口、符号面板等），
+                    // 当成按下与松开的切换。也避免落到下面的 Intent 兜底（"voice" 不是合法 action）。
+                    VOICE_COMMAND -> service.toggleVoiceInput()
 
                     else -> handleIntentAction(action.command, arg)
                 }

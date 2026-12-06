@@ -46,4 +46,15 @@ interface KeyboardActionListener {
      * @return 是否消费了本次滑动；返回 false 时由按键的默认滑动行为兜底
      */
     fun onKeyboardPaging(direction: Int): Boolean = false
+
+    /**
+     * 按住类按键（语音）按下的一瞬间调用。
+     *
+     * @return true 表示这次按压被该键自己接管：松手时只回调 [onActionRelease]，
+     *   不再把 click 动作当成普通点按派发一遍（否则松手会再启动一次识别）。
+     */
+    fun onActionPressStart(action: KeyAction): Boolean = false
+
+    /** 按住类按键松手（含手势取消）。与 [onActionPressStart] 成对出现。 */
+    fun onActionRelease(action: KeyAction) = Unit
 }

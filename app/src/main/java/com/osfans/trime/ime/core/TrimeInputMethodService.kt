@@ -58,6 +58,9 @@ import com.osfans.trime.ime.keyboard.InputFeedbackManager
 import com.osfans.trime.ime.text.CorrectionPolicy
 import com.osfans.trime.ime.text.EnglishCorrector
 import com.osfans.trime.ime.text.EnglishInputBuffer
+import com.osfans.trime.ime.voice.VoiceInputController
+import com.osfans.trime.ime.voice.VoicePermission
+import com.osfans.trime.ime.voice.VoiceStartResult
 import com.osfans.trime.receiver.RimeIntentReceiver
 import com.osfans.trime.util.any
 import com.osfans.trime.util.findSectionFrom
@@ -129,6 +132,70 @@ open class TrimeInputMethodService : LifecycleInputMethodService() {
 
     private fun beginNewInputSession() {
         inputSessionId += 1L
+    }
+
+    /**
+     * 语音输入控制器：按住语音键说话，松手把识别结果交给 [commitText] 上屏。
+     *
+     * 懒建：不用语音键的会话不会创建 Handler 和 SpeechRecognizer。
+     */
+    private var voiceInputController: VoiceInputController? = null
+
+    private fun voiceController(): VoiceInputController =
+        voiceInputController ?: VoiceInputController(
+            context = this,
+            // 识别结果走 commitText：不新起界面、不抢焦点，原地插进当前输入框
+            onText = { text -> commitText(text) },
+            onHint = { message -> showVoiceHint(message) },
+        ).also { voiceInputController = it }
+
+    /** 语音键按下：开始收音，并按结果给出可见提示。 */
+    fun startVoiceInput() {
+        val controller = voiceController()
+        // 上一次是点按（免提模式）：这一次按下就是「结束」，不是开始新一轮
+        if (controller.isHandsFree) {
+            controller.stop()
+            return
+        }
+        when (controller.start()) {
+            VoiceStartResult.Started -> Unit
+            VoiceStartResult.NoPermission -> promptVoicePermission()
+            VoiceStartResult.Unavailable -> showVoiceHint("当前系统没有可用的语音识别引擎")
+            // 上一轮还没收完：静默忽略，免得每按一下都弹一次提示
+            VoiceStartResult.Busy -> Unit
+        }
+    }
+
+    /** 语音键松手：停止收音，等最终结果上屏。 */
+    fun stopVoiceInput() {
+        voiceInputController?.stop()
+    }
+
+    /** 没有按压事件的转发路径（浮动窗口/符号面板）走这里：按下与松开的切换。 */
+    fun toggleVoiceInput() {
+        val controller = voiceController()
+        if (controller.isActive) controller.stop() else startVoiceInput()
+    }
+
+    private fun showVoiceHint(message: String) {
+        android.widget.Toast.makeText(this, message, android.widget.Toast.LENGTH_SHORT).show()
+    }
+
+    /**
+     * 没有录音权限时给一次可见提示。
+     *
+     * 输入法服务不能自己拉起系统运行时权限对话框（那必须由 Activity 发起），
+     * 所以首次提示后直接跳到本应用的权限页；已经提示过就不再跳转、只留一句 Toast，
+     * 满足「拒绝之后不要反复弹」。
+     */
+    private fun promptVoicePermission() {
+        if (VoicePermission.wasPrompted(this)) {
+            showVoiceHint("语音输入需要麦克风权限")
+            return
+        }
+        VoicePermission.markPrompted(this)
+        showVoiceHint("语音输入需要麦克风权限，正在打开设置")
+        VoicePermission.openAppSettings(this)
     }
 
     private var cursorUpdateIndex = 0
@@ -421,6 +488,8 @@ open class TrimeInputMethodService : LifecycleInputMethodService() {
         prefs.candidates.unregisterOnChangeListener(recreateCandidatesViewListener)
         ThemeManager.removeOnChangedListener(onThemeChangeListener)
         ColorManager.removeOnChangedListener(onColorChangeListener)
+        // 服务销毁是最后一道兜底：识别器若还活着，麦克风就仍被占着
+        voiceInputController?.release()
         super.onDestroy()
         unregisterReceiver(rimeIntentReceiver)
         RimeDaemon.destroySession(javaClass.name)
@@ -778,6 +847,8 @@ open class TrimeInputMethodService : LifecycleInputMethodService() {
     override fun onFinishInputView(finishingInput: Boolean) {
         Timber.d("onFinishInputView: finishingInput=$finishingInput")
         beginNewInputSession()
+        // 键盘收起时语音不能还在后台录音：取消本次识别并释放识别器
+        voiceInputController?.cancel()
         // 没有空格/标点收尾的最后一个词，也要在离开输入框前结算。
         englishBuffer.flush()?.let { applyCorrection(it) }
         englishBuffer.clear()
