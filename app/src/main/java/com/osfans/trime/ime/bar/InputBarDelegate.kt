@@ -323,6 +323,9 @@ class InputBarDelegate(override val di: DI) :
     }
 
     override fun onStartInput(info: EditorInfo) {
+        // 新一次弹键盘先清掉上一条建议，再由 ClipboardHelper 按限次决定要不要重新提示；
+        // 否则同一条内容达到上限后，界面上仍然挂着上一次的「粘贴」条。
+        isClipboardFresh = false
         evalAlwaysUiState()
     }
 
