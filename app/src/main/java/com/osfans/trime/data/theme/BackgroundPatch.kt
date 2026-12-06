@@ -4,8 +4,6 @@
 
 package com.osfans.trime.data.theme
 
-import com.osfans.trime.data.theme.model.ColorScheme
-
 /**
  * 生成 `<主题id>.custom.yaml` 里「键盘背景」那一段的受管区块。
  *
@@ -121,13 +119,13 @@ internal object BackgroundPatch {
      * @param schemes 当前主题的配色（含此前已写入的 [ownSchemeId] 也没关系）
      */
     fun buildPatchBody(
-        schemes: List<ColorScheme>,
+        schemes: PresetColorSchemes,
         ownSchemeId: String,
         ownColors: Map<String, String>,
     ): String = buildString {
         appendLine("  preset_color_schemes:")
-        val others = schemes.filter { it.id != ownSchemeId }
-        (others.map { it.id to it.colors } + (ownSchemeId to ownColors)).forEach { (id, colors) ->
+        val others = schemes.filterKeys { it != ownSchemeId }
+        (others.toList() + (ownSchemeId to ownColors)).forEach { (id, colors) ->
             appendLine("    ${quote(id)}:")
             colors.forEach { (key, value) ->
                 // name 放最前，其余按原顺序，读起来更清楚

@@ -5,7 +5,6 @@
 package com.osfans.trime.data.theme
 
 import com.charleskorn.kaml.Yaml
-import com.osfans.trime.data.theme.model.ColorScheme
 import com.osfans.trime.util.mapping
 import com.osfans.trime.util.pairs
 import com.osfans.trime.util.string
@@ -17,10 +16,10 @@ import io.kotest.matchers.string.shouldNotContain
 
 class BackgroundPatchTest :
     StringSpec({
-        val schemes =
-            listOf(
-                ColorScheme("default", linkedMapOf("name" to "默认", "key_text_color" to "0xFF000000")),
-                ColorScheme("user_light", linkedMapOf("name" to "自定义背景·浅")),
+        val schemes: PresetColorSchemes =
+            linkedMapOf(
+                "default" to linkedMapOf("name" to "默认", "key_text_color" to "0xFF000000"),
+                "user_light" to linkedMapOf("name" to "自定义背景·浅"),
             )
         val ownColors =
             linkedMapOf(

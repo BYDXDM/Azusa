@@ -50,7 +50,12 @@ class EnterKeyDisplayDelegate(override val di: DI) : DIAware {
     ): String {
         // 开了「回车键直接发真实 Enter」时键面必须跟着显示换行：
         // 显示与行为的判定条件必须同步，否则键面写「发送」、按下去只插换行。
-        if (AppPrefs.defaultInstance().keyboard.returnKeyAsEnter.getValue()) {
+        // JVM 单测里 AppPrefs 未初始化会抛异常；未初始化时的默认值本就是 false，
+        // 因此按「未开启」处理，键面计算不依赖宿主初始化顺序。
+        val returnAsEnter =
+            runCatching { AppPrefs.defaultInstance().keyboard.returnKeyAsEnter.getValue() }
+                .getOrDefault(false)
+        if (returnAsEnter) {
             return theme.style.enterLabels.default
         }
         // 自定义动作优先：App 用 NO_ENTER_ACTION + actionId/actionLabel 自定义「发送」按钮时，
@@ -82,7 +87,9 @@ class EnterKeyDisplayDelegate(override val di: DI) : DIAware {
         if (preferCustom && actionId != EditorInfo.IME_ACTION_UNSPECIFIED && !actionLabel.isNullOrEmpty()) {
             return actionLabel.toString()
         }
-        if (actionText != null) return actionText
+        // ACTION_LABEL_ONLY 的含义是「只认 App 给的 actionLabel」：App 没给标签时
+        // 落主题默认文案，而不是退回主题的动作文案（否则就成了 PREFERRED 的语义）。
+        if (actionText != null && mode != Mode.ACTION_LABEL_ONLY) return actionText
         if (mode != Mode.ACTION_LABEL_NEVER &&
             actionId != EditorInfo.IME_ACTION_UNSPECIFIED &&
             !actionLabel.isNullOrEmpty()

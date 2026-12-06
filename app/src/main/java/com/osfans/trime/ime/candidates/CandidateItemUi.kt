@@ -170,7 +170,7 @@ class CandidateItemUi(
     override val root = view(::GestureFrame) {
         // 触摸区按整条候选栏高（candidate_view_height + comment_height）撑满，
         // 高亮块仍只占 candidate_view_height 并居中：既能整块点击，又不会让选中底色变胖。
-        minimumHeight = ctx.dp(theme.generalStyle.effectiveCandidateBarHeight)
+        minimumHeight = ctx.dp(theme.style.effectiveCandidateBarHeight)
         add(
             content,
             lParams(wrapContent, dp(theme.style.effectiveCandidateViewHeight)) {

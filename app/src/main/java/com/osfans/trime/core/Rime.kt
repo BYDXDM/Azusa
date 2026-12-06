@@ -6,7 +6,6 @@
 package com.osfans.trime.core
 
 import com.osfans.trime.BuildConfig
-import com.osfans.trime.BuildConfig
 import com.osfans.trime.ai.AutoLearnEnglish
 import com.osfans.trime.core.data.DataManager
 import com.osfans.trime.core.data.UserDataManager
@@ -460,8 +459,8 @@ class Rime :
     private fun restoreRequestedSession() = activateSessionInternal(requestedPkgName)
 
     private fun startRime(fullCheck: Boolean) {
+        // sync() 里同时完成默认方案列表补丁与随包资源镜像（见 DataManager）。
         DataManager.sync()
-        UserDataManager.ensureDefaultCustomConfig()
         val sharedDataDir = DataManager.sharedDataDir.absolutePath
         val userDataDir = UserDataManager.userDataDir.absolutePath
         Timber.d(

@@ -95,13 +95,13 @@ class DeferredStopPolicyTest :
 
         "RimeDaemon 的销毁路径经策略裁决，不再直接 finalize" {
             val source = File("src/main/java/com/osfans/trime/daemon/RimeDaemon.kt").readText()
-            val destroyIndex = source.indexOf("fun destroySession(name: String)")
-            check(destroyIndex > 0) { "destroySession not found" }
+            val destroyIndex = source.indexOf("fun disconnect(name: String)")
+            check(destroyIndex > 0) { "disconnect not found" }
             val body = source.substring(destroyIndex, source.indexOf("private fun requestFinalizeLocked", destroyIndex))
             body shouldContain "requestFinalizeLocked()"
-            check(!body.contains("realRime.finalize()")) { "destroySession must not finalize directly" }
+            check(!body.contains("realRime.finalize()")) { "disconnect must not finalize directly" }
             val finalizeIndex = source.indexOf("private fun requestFinalizeLocked")
-            val finalizeBody = source.substring(finalizeIndex, source.indexOf("fun getFirstSessionOrNull", finalizeIndex))
+            val finalizeBody = source.substring(finalizeIndex, source.indexOf("fun getFirstConnectionOrNull", finalizeIndex))
             finalizeBody shouldContain "DeferredStopPolicy.actionFor"
         }
 
@@ -152,11 +152,11 @@ class DeferredStopPolicyTest :
             val finalizeIndex = source.indexOf("realRime.finalize()", readyIndex)
             check(finalizeIndex > readyIndex) { "finalize must run in the deferred stop branch" }
             val recheckIndex = source.indexOf("DeferredStopPolicy.shouldRestartAfterFinalize", finalizeIndex)
-            check(recheckIndex > finalizeIndex) { "sessions must be rechecked after finalize" }
+            check(recheckIndex > finalizeIndex) { "connections must be rechecked after finalize" }
             val between = source.substring(finalizeIndex, recheckIndex)
             between shouldContain "lock.withLock"
             val tail = source.substring(recheckIndex, source.indexOf("STOPPED ->", recheckIndex))
             tail shouldContain "tryStartRimeLocked()"
-            tail shouldContain "scheduleStartupRetry()"
+            tail shouldContain "Failed to restart rime after deferred stop"
         }
     })

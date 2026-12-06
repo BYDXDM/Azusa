@@ -5,11 +5,11 @@
 package com.osfans.trime.data.theme
 
 import android.view.KeyEvent
-import com.osfans.trime.data.base.DataManager
+import com.osfans.trime.core.data.DataManager
 import com.osfans.trime.data.theme.model.KeyActionToken
 import com.osfans.trime.data.theme.model.TextKeyboard
+import com.osfans.trime.data.theme.model.orAbsent
 import com.osfans.trime.ime.keyboard.KeyAction
-import com.osfans.trime.ime.keyboard.KeyBehavior
 import com.osfans.trime.ime.keyboard.KeyCode
 import io.kotest.core.spec.style.StringSpec
 import io.kotest.matchers.shouldBe
@@ -39,7 +39,7 @@ class ProductionKeyboardTypingTest :
 
         val theme = ThemeTestSupport.decodeBuiltinTheme("trime.yaml")
 
-        fun clickToken(key: TextKeyboard.TextKey): String? = (key.behaviors[KeyBehavior.CLICK] as? KeyActionToken.Plain)?.token
+        fun clickToken(key: TextKeyboard.TextKey): String? = (key.click as? KeyActionToken.Plain)?.token
 
         /** 键盘内所有“click 是单个小写字母”的键：[(键, click字符)] */
         fun letterKeys(id: String): List<Pair<TextKeyboard.TextKey, String>> = theme.presetKeyboards.getValue(id).keys
@@ -71,7 +71,7 @@ class ProductionKeyboardTypingTest :
                 val rows = mutableListOf<Float>()
                 var acc = 0f
                 for (k in kb.keys) {
-                    val w = if (k.width == 0f && k.hasClickAction) defaultWidth else k.width
+                    val w = if (k.width == 0f && k.click.orAbsent != null) defaultWidth else k.width
                     if (acc + w > 100f + 1e-4f) {
                         rows.add(acc)
                         acc = w
@@ -103,11 +103,11 @@ class ProductionKeyboardTypingTest :
             modeSwitch.toggle shouldBe "ascii_mode"
 
             val myPinyin = theme.presetKeyboards.getValue("my_pinyin")
-            myPinyin.asciiMode shouldBe false // 首次启用默认中文（拼音）态
+            myPinyin.asciiMode shouldBe 0 // 首次启用默认中文（拼音）态
             myPinyin.asciiKeyboard shouldBe "my_english"
 
             val myEnglish = theme.presetKeyboards.getValue("my_english")
-            myEnglish.asciiMode shouldBe true
+            myEnglish.asciiMode shouldBe 1
 
             val keyboardLetter = KeyAction(KeyActionToken.Plain("Keyboard_letter"), theme.presetKeys)
             (keyboardLetter.code != 0) shouldBe true // Eisu_toggle 必须解析成有效键码
@@ -142,12 +142,12 @@ class ProductionKeyboardTypingTest :
 
         "键盘背景图：default 配色引用 preview.gif，且图片随包发布" {
             val theme = ThemeTestSupport.decodeBuiltinTheme("trime.yaml")
-            val default = theme.colorSchemes.first { it.id == "default" }
-            default.colors["keyboard_back_color"] shouldBe "preview.gif"
+            val default = theme.presetColorSchemes.getValue("default")
+            default["keyboard_back_color"] shouldBe "preview.gif"
             // 键面是 25% 白玻璃（alpha = 0x40）：背景图仍然透得出来，但字母有了承载层。
             // 早期是 alpha = 0（完全透明、不要圆角底框），字母直接浮在插画上——
             // 亮处勉强能读、暗处糊成一片，键位边界也完全看不见。
-            val keyBack = default.colors["key_back_color"].orEmpty()
+            val keyBack = default["key_back_color"].orEmpty()
             keyBack.startsWith("0x") shouldBe true
             keyBack.length shouldBe 10
             keyBack.substring(2, 4).toInt(16) shouldBe 0x40
@@ -177,8 +177,21 @@ class ProductionKeyboardTypingTest :
                 theme.presetKeyboards.entries
                     .flatMap { (id, kb) ->
                         kb.keys.flatMap { key ->
-                            key.behaviors.values
-                                .mapNotNull { (it as? KeyActionToken.Plain)?.token }
+                            listOf(
+                                key.click,
+                                key.doubleClick,
+                                key.lazyDoubleClick,
+                                key.longClick,
+                                key.swipeUp,
+                                key.swipeDown,
+                                key.swipeLeft,
+                                key.swipeRight,
+                                key.composing,
+                                key.hasMenu,
+                                key.paging,
+                                key.combo,
+                                key.ascii,
+                            ).mapNotNull { (it as? KeyActionToken.Plain)?.token }
                                 .filter(presetLike::matches)
                                 .filter { it !in theme.presetKeys.keys }
                                 .filter { KeyCode.nameToKeyCode(it) == 0 }

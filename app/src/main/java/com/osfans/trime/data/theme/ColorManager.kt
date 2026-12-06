@@ -317,6 +317,7 @@ object ColorManager {
         }.getOrNull()
     }
 
+    /**
      * The decoded [path], sampled down to [targetWidth] x [targetHeight] when both
      * are positive. The cache key includes the size, so one file used as both the
      * background and a key background does not thrash a single entry.

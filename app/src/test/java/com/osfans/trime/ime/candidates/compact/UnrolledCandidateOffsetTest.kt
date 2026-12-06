@@ -1,6 +1,5 @@
 package com.osfans.trime.ime.candidates.compact
 
-import com.osfans.trime.ime.bar.UnrollButtonStateMachine
 import io.kotest.core.spec.style.StringSpec
 import io.kotest.matchers.shouldBe
 
@@ -41,32 +40,6 @@ class UnrolledCandidateOffsetTest :
             shouldShowUnrollButton(total = 4, visibleCount = 3, visiblePrefix = 3, filteredOut = 1) shouldBe false
             shouldShowUnrollButton(total = 4, visibleCount = 2, visiblePrefix = 1, filteredOut = 1) shouldBe true
             shouldShowUnrollButton(total = -1, visibleCount = 0, visiblePrefix = 0, filteredOut = 0) shouldBe false
-        }
-
-        "hides after detaching when an attached update makes every candidate fit" {
-            val machine = UnrollButtonStateMachine.new {}
-            machine.push(
-                UnrollButtonStateMachine.TransitionEvent.UnrolledCandidatesUpdated,
-                UnrollButtonStateMachine.BooleanKey.UnrolledCandidatesEmpty to false,
-            )
-            machine.push(UnrollButtonStateMachine.TransitionEvent.UnrolledCandidatesAttached)
-            machine.push(
-                UnrollButtonStateMachine.TransitionEvent.UnrolledCandidatesUpdated,
-                UnrollButtonStateMachine.BooleanKey.UnrolledCandidatesEmpty to true,
-            )
-            machine.push(UnrollButtonStateMachine.TransitionEvent.UnrolledCandidatesDetached)
-            machine.currentState shouldBe UnrollButtonStateMachine.State.Hidden
-        }
-
-        "keeps expansion available after detaching while unseen candidates remain" {
-            val machine = UnrollButtonStateMachine.new {}
-            machine.push(
-                UnrollButtonStateMachine.TransitionEvent.UnrolledCandidatesUpdated,
-                UnrollButtonStateMachine.BooleanKey.UnrolledCandidatesEmpty to false,
-            )
-            machine.push(UnrollButtonStateMachine.TransitionEvent.UnrolledCandidatesAttached)
-            machine.push(UnrollButtonStateMachine.TransitionEvent.UnrolledCandidatesDetached)
-            machine.currentState shouldBe UnrollButtonStateMachine.State.ClickToAttachWindow
         }
 
         "treats exact viewport edges as fully visible" {

@@ -11,6 +11,12 @@ import com.osfans.trime.util.virtualKeyCharacterMap
 import timber.log.Timber
 
 object KeyCode {
+    // fork 的 JVM 单测桩：单元测试里 KeyEvent.keyCodeFromString 是 android stub（返回 0 或抛异常），
+    // 通过该钩子替换成可控实现；默认实现与上游一致，并保留 runCatching 兜底。
+    internal var androidKeyNameToCode: (String) -> Int = {
+        runCatching { KeyEvent.keyCodeFromString("KEYCODE_$it") }.getOrDefault(0)
+    }
+
     fun isStandardKey(code: Int): Boolean = code in 1 until RimeKeyMapping.SYMBOL_CODE_OFFSET
 
     fun nameToKeyCode(name: String): Int {
@@ -21,7 +27,7 @@ object KeyCode {
         RimeKeyMapping.symbolNameToCode(name)?.let { return it }
         RimeKeyMapping.charToCode(name)?.let { return it }
 
-        val androidCode = runCatching { KeyEvent.keyCodeFromString("KEYCODE_$name") }.getOrDefault(0)
+        val androidCode = androidKeyNameToCode(name)
         if (androidCode > 0) return androidCode
 
         val rimeCode = RimeKeyMapping.nameToKeyCode(name)

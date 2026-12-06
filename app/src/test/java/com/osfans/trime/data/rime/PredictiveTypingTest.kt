@@ -4,7 +4,7 @@
 
 package com.osfans.trime.data.rime
 
-import com.osfans.trime.data.base.DataManager
+import com.osfans.trime.core.data.DataManager
 import io.kotest.core.spec.style.StringSpec
 import io.kotest.matchers.shouldBe
 import java.io.File
@@ -101,7 +101,7 @@ class PredictiveTypingTest :
             val head = predictDb.inputStream().use { it.readNBytes(32) }
             String(head, Charsets.US_ASCII).startsWith("Rime::Predict/2.0") shouldBe true
             // DataManager 负责把它从 shared 拷到 Rime 用户目录
-            val dm = File("src/main/java/com/osfans/trime/data/base/DataManager.kt").readText()
+            val dm = File("src/main/java/com/osfans/trime/core/data/DataManager.kt").readText()
             dm.contains("PREDICT_DB_NAME") shouldBe true
             dm.contains("PREDICT_TEXT_NAME") shouldBe true
             dm.contains("predict.db") shouldBe true

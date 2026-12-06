@@ -158,7 +158,7 @@ abstract class BaseUnrolledCandidatePage(di: DI) :
             lifecycleScope.launch {
                 compactCandidate.unrolledCandidateOffset.collect { offset ->
                     if (offset >= 0) {
-                        candidateLayout.resetPosition()
+                        candidateLayout.recyclerView.scrollToPosition(0)
                         adapter.refreshWith(
                             offset = offset,
                             highlightedIndex = compactCandidate.adapter.highlightedIdx,
@@ -203,7 +203,11 @@ abstract class BaseUnrolledCandidatePage(di: DI) :
                 adapter.prepare(bulk.highlighted)
                 // The bulk list is free to read, so the new rows appear while
                 // the pager is still fetching the rest.
-                adapter.submitData(PagingData.from(bulk.candidates.toList()))
+                adapter.submitData(
+                    PagingData.from(
+                        bulk.candidates.toList().mapIndexed { index, proto -> IndexedCandidate(index, proto) },
+                    ),
+                )
                 candidatesPager.flow.collectLatest {
                     adapter.submitData(it)
                 }

@@ -247,7 +247,7 @@ class ThemeDslExpanderTest :
                     __include: /preset_keyboards/base_kb
                     __patch: {name: child}
                 """.trimIndent()
-            val expanded = ThemeDslExpander.expand("t", Yaml.parseToYamlNode(yaml)) { null }
+            val expanded = ThemeDslExpander.expand("t", ThemeTestSupport.yaml.parseToYamlNode(yaml)) { null }
 
             Then("the child keyboard inherits the base keys and overrides its own name") {
                 val keyboards = expanded.pairs!!["preset_keyboards"]!!.mapping!!
@@ -265,14 +265,14 @@ class ThemeDslExpanderTest :
             val expanded = ThemeDslExpander.expand("trime", ThemeTestSupport.yaml.parseToYamlNode(file.readText())) { null }
 
             Then("the expansion is accepted by the theme decoder") {
-                val theme = ThemeTestSupport.decodeSource("trime", node) { null }
+                val theme = ThemeTestSupport.decodeSource("trime", expanded) { null }
                 // fork 主题没有 __include 键盘，但「展开后必须可解码」这条约束仍然要守
                 theme.presetKeyboards.keys shouldBe
                     setOf("my_pinyin", "my_english", "symbols", "symbols_cn", "symbols_en", "symbols_net", "symbols_math", "symbols_arrow", "symbols_num", "number")
             }
 
             Then("every fork keyboard keeps a non-empty key set after expansion") {
-                val theme = ThemeTestSupport.decodeSource("trime", node) { null }
+                val theme = ThemeTestSupport.decodeSource("trime", expanded) { null }
                 theme.presetKeyboards.forEach { (id, keyboard) ->
                     withClue("键盘 " + id + " 展开后必须仍有按键") {
                         keyboard.keys.isEmpty() shouldBe false

@@ -7,11 +7,11 @@ package com.osfans.trime.data.theme
 
 import com.osfans.trime.data.theme.model.KeyActionToken
 import com.osfans.trime.data.theme.model.TextKeyboard
-import com.osfans.trime.ime.keyboard.KeyBehavior
 import io.kotest.assertions.withClue
 import io.kotest.core.spec.style.BehaviorSpec
 import io.kotest.matchers.maps.shouldContainKey
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.shouldNotBe
 
 /**
  * Golden tests for the shipped themes: parse + decode, key fields compared against the
@@ -176,17 +176,17 @@ class ThemeGoldenTest :
                     // 角标画在键顶部，用户自然朝角标方向（向上）滑，所以上滑必须出角标
                     // 那个符号。早前是反的（上滑=!、下滑=1）：用户上滑拿到的是「另一个」
                     // 符号，问号键 l 上滑会得到倒问号 ¿，看起来像 bug（用户实测报障）。
-                    pinyin.keys.first().behaviors[KeyBehavior.CLICK] shouldBe
+                    pinyin.keys.first().click shouldBe
                         KeyActionToken.Plain("q")
-                    pinyin.keys.first().behaviors[KeyBehavior.SWIPE_UP] shouldBe
+                    pinyin.keys.first().swipeUp shouldBe
                         KeyActionToken.Plain("1")
-                    pinyin.keys.first().behaviors[KeyBehavior.SWIPE_DOWN] shouldBe
+                    pinyin.keys.first().swipeDown shouldBe
                         KeyActionToken.Plain("!")
 
                     // Z 行必须恰好 8 键（Shift + 7 字母 + BackSpace）。
                     // 删键忘了补宽度会让行宽不足 100 → 整行错位，这里守住它。
                     val zRow = pinyin.keys.filter { k ->
-                        k.behaviors[KeyBehavior.CLICK]?.let { token ->
+                        k.click?.let { token ->
                             token is KeyActionToken.Plain && token.token == "z"
                         } ?: false
                     }
@@ -200,7 +200,7 @@ class ThemeGoldenTest :
 
                     // 英文键盘是 ascii_mode 的载体（英文不是 Rime 方案）
                     val english = theme.presetKeyboards.getValue("my_english")
-                    english.asciiMode shouldBe true
+                    english.asciiMode shouldBe 1
                     english.labelTransform shouldBe TextKeyboard.LabelTransform.NONE
                 }
                 Then("every keyboard decodes a non-empty key set") {

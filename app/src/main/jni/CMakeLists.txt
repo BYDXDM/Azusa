@@ -4,6 +4,11 @@
 
 cmake_minimum_required(VERSION 4.1)
 
+# CMake 4 删掉了对 cmake_minimum_required(<3.5) 的兼容。上游是靠抬高各子模块指针解决，
+# 本 fork 的 snappy / marisa-trie / opencc 仍是旧写法，这里用 CMake 4 自带的兼容开关，
+# 不去动子模块指针，也不动 gradle 侧的 cmake 参数。
+set(CMAKE_POLICY_VERSION_MINIMUM 3.5)
+
 project(trime VERSION 3.0.0)
 
 list(PREPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
@@ -23,7 +28,10 @@ option(ENABLE_LOGGING "Enable logging with spdlog library" ON)
 include(Boost)
 
 # spdlog is owned by librime and is linked statically into rime-static.
-if(ENABLE_LOGGING)
+# 本地固定的 librime 指针（33e78140，v1.17.0）仍用 google-glog，未带 deps/spdlog 子模块；
+# 上游 librime（1c0a468e 起）才把日志换成 spdlog。这里按子模块是否存在自适应，
+# 避免强制要求本地子模块里存在一个它没有声明的依赖。
+if(ENABLE_LOGGING AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/librime/deps/spdlog/CMakeLists.txt")
   set(SPDLOG_BUILD_SHARED OFF)
   set(SPDLOG_BUILD_PIC ON)
   set(SPDLOG_BUILD_EXAMPLE OFF)
@@ -31,7 +39,20 @@ if(ENABLE_LOGGING)
   set(SPDLOG_INSTALL OFF)
   set(SPDLOG_FMT_EXTERNAL OFF)
   add_subdirectory(librime/deps/spdlog EXCLUDE_FROM_ALL)
-  target_link_libraries(spdlog PRIVATE trime-reproducible-build)
+  target_compile_options(spdlog PRIVATE "-ffile-prefix-map=${CMAKE_CURRENT_SOURCE_DIR}=.")
+endif()
+
+# 本地固定的 librime 指针（33e78140）仍用 google-glog 做日志，上游已切到 spdlog。
+# 按子模块存在与否自适应：存在 glog 子模块时接入它，并把 FindGlog 的探测结果直接指到构建产物
+# （librime 的 cmake/FindGlog.cmake 用 find_path/find_library，看不到子项目里的 target）。
+if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/librime/deps/glog/CMakeLists.txt")
+  option(WITH_GFLAGS "Use gflags" OFF)
+  option(WITH_GTEST "Use googletest" OFF)
+  option(WITH_UNWIND "Enable libunwind support" OFF)
+  add_subdirectory(librime/deps/glog)
+  target_compile_options(glog_internal PRIVATE "-ffile-prefix-map=${CMAKE_CURRENT_SOURCE_DIR}=.")
+  set(Glog_INCLUDE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/librime/deps/glog/src")
+  set(Glog_LIBRARY glog)
 endif()
 
 # yaml-cpp
@@ -57,7 +78,7 @@ add_subdirectory(librime/deps/leveldb)
 add_subdirectory(librime/deps/marisa-trie)
 set(LIBMARISA marisa)
 option(USE_SYSTEM_MARISA "Use the system marisa library" ON)
-target_link_libraries(marisa PRIVATE trime-reproducible-build)
+target_compile_options(marisa PRIVATE "-ffile-prefix-map=${CMAKE_CURRENT_SOURCE_DIR}=.")
 
 # opencc
 add_subdirectory(librime/deps/opencc)

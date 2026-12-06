@@ -158,6 +158,8 @@ option(BUILD_STATIC "Build librime statically" ON)
 add_subdirectory(librime)
 target_compile_options(
   rime-static PRIVATE "-Wno-error=deprecated-declarations")
-target_link_libraries(rime-static PRIVATE trime-reproducible-build)
-target_link_libraries(rime-lua-objs PRIVATE trime-reproducible-build)
-target_link_libraries(rime-octagram-objs PRIVATE trime-reproducible-build)
+# 用 target_compile_options 而非 link 一个 INTERFACE 库：本地固定的 librime/插件用的是
+# target_link_libraries 的 plain 签名，混用关键字签名会被 CMake 直接判错（Rime.cmake:161）。
+target_compile_options(rime-static PRIVATE "-ffile-prefix-map=${CMAKE_CURRENT_SOURCE_DIR}=.")
+target_compile_options(rime-lua-objs PRIVATE "-ffile-prefix-map=${CMAKE_CURRENT_SOURCE_DIR}=.")
+target_compile_options(rime-octagram-objs PRIVATE "-ffile-prefix-map=${CMAKE_CURRENT_SOURCE_DIR}=.")

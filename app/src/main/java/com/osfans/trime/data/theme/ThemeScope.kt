@@ -52,8 +52,8 @@ class ThemeScope internal constructor(
         landscape: Boolean = false,
     ) {
         activeColorScheme = scheme
-        val own = if (landscape) LandscapeOverlay.apply(scheme.colors) else scheme.colors
-        val effective = scheme.copy(colors = inheritUnresolved(own))
+        val own = if (landscape) LandscapeOverlay.apply(scheme) else scheme
+        val effective = inheritUnresolved(own)
         val table = ColorTable.resolve(effective, theme.fallbackColors, parseColor)
         colorTable = table
         colorsValue = ThemeColors(table)
@@ -74,8 +74,7 @@ class ThemeScope internal constructor(
      */
     private fun inheritUnresolved(colors: Map<String, String>): Map<String, String> {
         val base =
-            (theme.colorSchemes.find { it.id == DEFAULT_SCHEME } ?: theme.colorSchemes.firstOrNull())
-                ?.colors
+            (theme.presetColorSchemes[DEFAULT_SCHEME] ?: theme.presetColorSchemes.values.firstOrNull())
                 ?: return colors
         val missing = ColorKey.entries.filter { ColorTable.resolveRaw(it.key, colors, theme.fallbackColors) == null }
         if (missing.isEmpty()) return colors

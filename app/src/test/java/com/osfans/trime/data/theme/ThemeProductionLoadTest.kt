@@ -36,7 +36,7 @@ class ThemeProductionLoadTest :
                 listOf("my_pinyin", "my_english", "symbols", "symbols_cn", "symbols_en", "symbols_net", "symbols_math", "symbols_arrow", "symbols_num", "number"),
             ) shouldBe true
             // 配色表必须非空（否则 ThemeLoader 会拒绝）
-            (theme.colorSchemes.isNotEmpty()) shouldBe true
+            (theme.presetColorSchemes.isNotEmpty()) shouldBe true
         }
 
         "本次补回的预设都能在加载结果里查到" {

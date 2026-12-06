@@ -14,10 +14,9 @@ import androidx.fragment.app.Fragment
 import com.osfans.trime.R
 import com.osfans.trime.TrimeApplication
 import com.osfans.trime.daemon.RimeDaemon
-import com.osfans.trime.data.sync.RimeDataSync
+import com.osfans.trime.core.data.UserDataManager
 import com.osfans.trime.data.userdict.CustomPhrase
 import com.osfans.trime.data.userdict.CustomPhraseStore
-import com.osfans.trime.util.appContext
 import com.osfans.trime.util.item
 import com.osfans.trime.util.toast
 import kotlinx.coroutines.Dispatchers
@@ -98,14 +97,14 @@ class CustomPhraseFragment : Fragment() {
             withContext(Dispatchers.IO) {
                 val sessionName = "custom-phrase-persist"
                 runCatching {
-                    val session = RimeDaemon.createSession(sessionName)
+                    val connection = RimeDaemon.connect(sessionName)
                     try {
-                        session.runOnReady { updateConfig() }
-                        if (RimeDataSync.usesExternalSync(appContext)) {
-                            RimeDataSync.exportConfigFilesToExternal(appContext).getOrThrow()
+                        connection.runOnReady { updateConfig() }
+                        if (UserDataManager.useExternalSync()) {
+                            UserDataManager.sync()
                         }
                     } finally {
-                        RimeDaemon.destroySession(sessionName)
+                        RimeDaemon.disconnect(sessionName)
                     }
                 }.onFailure { Timber.e(it, "Failed to reload custom phrases") }
             }

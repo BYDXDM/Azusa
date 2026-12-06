@@ -147,7 +147,7 @@ object ThemeLoader {
         val file = sources.findSourceFileOf(themeId) ?: return null
         return try {
             Timber.w("Theme '%s' is unusable; retrying without its custom patch", themeId)
-            val node = Yaml.parseToYamlNode(file.readText())
+            val node = ThemeYaml.parser.parseToYamlNode(file.readText())
             decodeAndReport(themeId, expandSource(themeId, node) { id -> sources.load(id, null) })
         } catch (e: Exception) {
             Timber.w(e, "Theme '%s' is unusable even without its custom patch", themeId)

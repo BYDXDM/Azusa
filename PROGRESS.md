@@ -175,3 +175,25 @@ git show ab82f787:PROGRESS.md
 ```
 
 其中一条结论对本任务直接有用，已并入第 7 节：**`data/sync/RimeStartupGate.kt` 的 `if (!storageChoiceDone) return true` 在默认配置下必然成立**（默认 `dataStorageMode = EXTERNAL_SYNC` + 空 tree URI），于是全新安装时 Rime 根本不启动 → `ThemeScope is not ready yet` → 键盘整块空白。这个「从未做过存储选择就按应用内存储直接启动」的语义在合并中必须原样保住，而该文件恰好落在 file-location 冲突里（`data/sync/` → `core/data/`）。
+
+## 10. 本轮合并执行结果（2026-12-06）
+
+| 项 | 值 |
+|---|---|
+| 合并提交 | `6c7a8700`（父 `be751051` + `93cd488f`；合并过程提交 `4ecd6dde` 因 submodule 指针修正被 amend） |
+| MERGE_HEAD | 无（合并已完成） |
+| 冲突文件 | 71 个全部逐文件裁决，明细见 `MERGE_LOG.md` 的 E.1–E.14 |
+| `:app:assembleDebug` | BUILD SUCCESSFUL |
+| `:app:testDebugUnitTest` | **502 用例 / 0 failed / 0 skipped**（43 个 XML；基线 502 / 0 / 0，用例数持平、skipped 未增） |
+| 构建命令 | `cd D:\ai\work\wt-merge`，`GRADLE_USER_HOME=D:\Android\gradle-home`、`JAVA_HOME=jdk-17.0.17.10-hotspot`，`.\gradlew.bat --no-daemon :app:assembleDebug :app:testDebugUnitTest -PbuildABI=arm64-v8a` |
+| 工作树 | 干净（`syncRimeSharedData` 重写的 `assets/shared/luna_pinyin.dict.yaml` 已 `git checkout --` 还原） |
+| 交付补丁 | 编译/测试修复作为一个补丁提交，不含任何 gradle 配置改动 |
+
+**关键裁决回放**（细节见 MERGE_LOG）：
+
+- fork 救命修复全部保住：`KeyboardWindow` → `KeyboardPage` 的 `selectKeyboardName` 主题真实键盘名兜底、`syncAsciiMode`/`recordAsciiMode` 语义（`attachKeyboard(resetInputState)`）、`TextKey.hideSymbol/slideFixed`、`TextKeyboard.scrollable`、`Key.appearanceType` 对 Shift 的特例、`effectiveCandidateViewHeight/effectiveCandidateBarHeight` 几何、GIF 键盘背景、AI 联想（`Rime.publishAiPredictionToRime` + `rime_jni.cc:refreshAiPrediction`）、`ClipboardHelper` 的 hash 去重/`currentClipText`/`onKeyboardHidden`、`handleReturnKey` 全量动作表、`RimeStartupGate` 的「从未做过存储选择直接启动」语义（改由 `UserDataManager.isStorageAvailable()` 承载）、`SymbolInputRunner` 参数集、`InputFeedbackManager` 钢琴音、展开候选页的分页（黑名单/缺字形过滤 + 从候选栏末尾接着展开 + `unrolledCandidateOffset` 偏移）。
+- `assets/shared` 本地优先：保住本地内联的 45 个文件，`git rm --cached` 掉 3 个悬空的 pinyin_simp 符号链接（本地方案实际用 `luna_pinyin_simp`）。
+- 上游重构照收：`ime/page` 体系（InputNavigator/InputRoute/InputPage）、`core/data/UserDataManager` 外部同步引擎、`@Serializable` 主题模型 + `ColorKey`/`ColorTable`/`ThemeColors`、`ThemeFonts` 字体 API、`RimeConnection`/`RimeDaemon.connect/disconnect` 会话池、`EditorEnterAction`。
+- 环境侧（不入库）：NDK `30.0.16248370`、`platforms;android-37.0`、`build-tools;37.0.0`、`cmake;4.1.2` 按工程声明安装；`app/boost-1.92.0.tar.xz` 预置；**未改任何 gradle 配置**。
+
+**尚未验证的部分（诚实记录）**：本轮的「绿」是 JVM 单测 + `assembleDebug` 的绿，**没有真机/模拟器人工验收**。主题渲染、键盘切换、中英切换、候选展开、剪贴板、AI 联想这些 fork 行为只靠代码等价性与单测覆盖，真机回归仍待做。

@@ -49,7 +49,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
 import com.osfans.trime.R
-import com.osfans.trime.data.base.DataManager
+import com.osfans.trime.core.data.DataManager
 import com.osfans.trime.data.theme.BackgroundPalette
 import com.osfans.trime.data.theme.BackgroundPatch
 import com.osfans.trime.data.theme.ColorManager
@@ -382,9 +382,7 @@ class BackgroundPickerFragment : Fragment() {
      * 变体。两者都指向同一个文件名时两个方向共用一张图。
      */
     private fun currentMarks(file: File): List<String> {
-        val colors =
-            ThemeManager.activeTheme.colorSchemes
-                .find { it.id == SCHEME_ID }?.colors ?: return emptyList()
+        val colors = ThemeManager.activeTheme.presetColorSchemes[SCHEME_ID] ?: return emptyList()
         val marks = mutableListOf<String>()
         if (colors["keyboard_back_color"] == file.name) marks += "竖屏 ✓"
         if (colors["keyboard_back_color${LandscapeOverlay.SUFFIX}"] == file.name) marks += "横屏 ✓"
@@ -433,13 +431,13 @@ class BackgroundPickerFragment : Fragment() {
             runCatching { ThemeManager.selectTheme(themeId) }
                 .onFailure { toast("主题重载失败：${it.message}") }
 
-            val scheme = ThemeManager.activeTheme.colorSchemes.find { it.id == SCHEME_ID }
+            val scheme = ThemeManager.activeTheme.presetColorSchemes[SCHEME_ID]
             if (scheme == null) {
                 toast("背景已写入，但配色未生成；请到「键盘样式」里检查")
                 return@launch
             }
             // setColorScheme 会同时切换当前配色并持久化 prefs.normalModeColor
-            ColorManager.setColorScheme(scheme)
+            ColorManager.setColorScheme(SCHEME_ID)
             toast(if (landscape) "已设为横屏背景：${file.name}" else "已设为竖屏背景：${file.name}")
         }
     }
@@ -463,8 +461,7 @@ class BackgroundPickerFragment : Fragment() {
         // 以已有配色为基底：另一个方向设过的图、以及用户手动改过的键都要保留，
         // 否则「先设竖屏、再设横屏」会把竖屏那张冲掉。
         val ownColors = LinkedHashMap<String, String>()
-        ThemeManager.activeTheme.colorSchemes
-            .find { it.id == SCHEME_ID }?.colors?.let { ownColors.putAll(it) }
+        ThemeManager.activeTheme.presetColorSchemes[SCHEME_ID]?.let { ownColors.putAll(it) }
         if (ownColors.isEmpty()) {
             ownColors["name"] = "自定义背景"
             ownColors["author"] = "Azusa"
@@ -492,7 +489,7 @@ class BackgroundPickerFragment : Fragment() {
         val existing = if (custom.exists()) custom.readText(Charsets.UTF_8) else ""
         val body =
             BackgroundPatch.buildPatchBody(
-                schemes = ThemeManager.activeTheme.colorSchemes,
+                schemes = ThemeManager.activeTheme.presetColorSchemes,
                 ownSchemeId = SCHEME_ID,
                 ownColors = ownColors,
             )

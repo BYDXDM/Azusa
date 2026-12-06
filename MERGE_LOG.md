@@ -144,3 +144,160 @@
 1. 每批改动后 `:app:testDebugUnitTest`，硬线是 **502 用例 / 0 skipped / 0 failure**（本次实测基线）。
 2. 12 条「丢了就回归」的本地定制，见 `PROGRESS.md` 第 7 节；其中 3 条只有真机可见（零按键空白、中英切换无反应、符号面板空白），单测覆盖不到，必须手动验证。
 3. `jni` 三个构建文件改完必须真跑一次 `assembleDebug`（含 native 编译），单靠 `testDebugUnitTest` 过不了 CMake。
+
+---
+
+## E. 本轮实际裁决（合并已执行，逐个文件）
+
+> 本节取代上文所有「建议 / 待定」。合并提交：`6c7a8700`（父 `be751051` + `93cd488f`）。
+> 标签：**本地** = 取本地侧；**上游** = 取上游侧；**手改** = 两侧语义合并、逐行改写。
+
+### E.1 CI 与文档
+
+- **.github/workflows/commit-ci.yml / nightly-ci.yml / pull-request-ci.yml / release-ci.yml**（4 个）— **本地**：保持删除。fork 不走 GitHub Actions 构建，禁改 .github/。
+- **README.md** — **本地**：保留 fork 盘点版，不吸收上游英文措辞修订。
+- **build-logic/convention/src/main/kotlin/ProjectExtensions.kt** — **手改**：保留本地 UTF-8 `Properties` reader（路径含中文时签名会静默失效），采纳上游 `setIgnoreExitValue(true)` 并保留解释性注释。
+
+### E.2 assets/shared（10 个，同一架构决定整体保持本地）
+
+- **essay.txt / luna_pinyin.dict.yaml / luna_pinyin.schema.yaml / luna_pinyin_fluency.schema.yaml / luna_pinyin_simp.schema.yaml / luna_pinyin_tw.schema.yaml / luna_quanpin.schema.yaml / pinyin.yaml / stroke.dict.yaml / stroke.schema.yaml** — **本地**：`git checkout --ours` 保住 42 文件内联现状（+1227334 行）；上游的 pinyin-simp 方案整目录切换工作量属另一立项，本次不做。同时删除 3 个指向已不存在 submodule 的悬空符号链接 `pinyin_simp.custom.yaml` / `pinyin_simp.dict.yaml` / `pinyin_simp.schema.yaml`（default.custom.yaml 与 default.yaml 引用的都是 `luna_pinyin_simp`）。
+
+### E.3 数据层与同步引擎
+
+- **data/base/DataManager.kt** — **上游（删）**：合并态曾两侧并存，复查全仓 350 个 .kt 后确认 `DataManager` 与 `userDataDir`/`sharedDataDir` 零引用（上游全量换成 `core/data/UserDataManager.kt`），本轮 `git rm`，只留上游搬家后的 `core/data/DataManager.kt`。
+- **core/data/DataManager.kt** — **上游**：跟随上游迁移（原 `data/base/DataManager.kt` 路径冲突的另一侧）。
+- **data/db/DatabaseBean.kt / data/db/DatabaseDao.kt** — **上游（删）**：语义并入 `data/clip/ClipboardEntity.kt` + `FavoriteEntity.kt` 与 `ClipboardDao.kt` + `FavoriteDao.kt`；本地 `fromClipData` 的「遍历 itemCount 取第一个非空 text」修复已随 `ClipboardHelper` 落到 `ClipboardEntity.fromClipData`。
+- **data/sync/RimeDataSync.kt / data/sync/OrphanCleaner.kt** — **上游（删）**：上游用 `core/data/UserDataManager.kt`（StorageAccess + sha256 manifest + mtime 容差）整体重写外部同步，合并后的 SetupPage / ProfileSettingsFragment / SetupActivity / BackgroundSyncWork 全部指向 `UserDataManager.useExternalSync()` / `persistTreeUri()` / `isStorageAvailable()`；两套引擎同时写一棵树会互相覆盖，故不保留本地旧引擎。连带删 `app/src/test/java/com/osfans/trime/data/sync/SyncPathConsistencyTest.kt` 里 2 个 `OrphanCleaner.removeLocalOrphans` 用例（对象已不存在，非放宽断言），其余 3 个 normalize/碰撞映射用例保留。
+- **data/sync/SyncRelativePath.kt** — **本地**：纯函数保留（不依赖被删的引擎），其中 `normalize` 的本地修复（不 trim 文件名首尾空格、拒绝 `.` 段、循环去前导 `/` 与 `./`）原样保留。
+- **core/data/SyncPathMap.kt**（原 `data/sync/SyncPathMap.kt`）— **本地**：上游删了 `data/sync` 包，git 以改名把本文件搬到 `core/data/`（package 仍是 `data.sync`），内容与 `SyncPathConsistencyTest` 全保留。
+- **core/data/RimeStartupGate.kt**（原 `data/sync/RimeStartupGate.kt`）— **本地**：类保留，但 `Rime.startup()` 改用上游 `UserDataManager.isStorageAvailable()` 门禁（已覆盖同样的三条判断），本类不再被调用。
+- **core/data/PredictDbSwap.kt** — **本地**：随上游目录重排搬到 `core/data/`，`predict.db` 临时文件 + `rename` 原子替换逻辑不变。
+- **data/clip/ClipboardRetention.kt** — **本地**：搬到 `data/clip/`，`expiredIds(rows, limit)` 语义保留；为接上游 dao，在 `data/clip/ClipboardDao.kt` 补 `@Query("DELETE FROM ${ClipboardEntity.TABLE_NAME} WHERE pinned=0 AND id IN (:ids)") suspend fun deleteUnpinnedByIds(ids: List<Int>)`。
+- **data/clip/ClipboardHelper.kt** — **手改**：以 `data/clip` 上游版为基线（`ClipDatabaseHolder.init` + `addPrimaryClipChangedListener` + `ClipboardEntity`/`dao`），回贴本地 6 项救命能力：非法正则容错、`lastClipTimestamp + lastClipHash` 去重（部分应用连续复制 timestamp 不变）、`currentClipText()` 读实时剪贴板、`onKeyboardHidden()`、`syncOnKeyboardShown()`、`ingest(clip)`。`removeOutdated()` 用 `database.withTransaction` + `ClipboardRetention.expiredIds(...)` → `dao.deleteUnpinnedByIds(expired)`。
+
+### E.4 主题与几何
+
+- **data/theme/Theme.kt** — **上游**：整体取上游 `@Serializable` 模型（`style` / `presetColorSchemes` / `fonts = ThemeFonts` / `resolveAction()`），上游已删手写 YAML decode。
+- **data/theme/model/GeneralStyle.kt** — **上游**：`MaybeStringList` 在框架层覆盖本地「字体名既可能是列表也可能是标量」的 `stringList()` 修复，本地 7 行不再移植。
+- **data/theme/model/TextKeyboard.kt** — **手改**：取上游 Serializable 模型（`asciiMode: Int = 1`、`hilited*` 颜色），手工加回本地三字段 `TextKeyboard.scrollable = false`（左右滑动换组）、`TextKey.hideSymbol = false`、`TextKey.slideFixed = false`（右侧功能列滑动不动）。
+- **data/theme/ColorManager.kt** — **手改**：吸收上游 `loadBitmap`/`decodeScaledBitmap`/`coverSize`/`calculateSampleSize` 与「.9.png 不采样」，保留本地 GIF 分支（`createAnimatedGif`，`ImageDecoder.setTargetSize` 按 `KeyboardBackground.animatedDecodeScale` 压帧 + `REPEAT_INFINITE`）与 `isLandscape`/`activateScheme(notify)`。
+- **ime/bar/ui/ButtonsBarUi.kt / TabUi.kt / ime/clipboard/ClipboardTitleUi.kt / SegmentsPage.kt / SwitchOptionPage.kt** — **手改**：`theme.generalStyle` → `theme.style`，高度/字号一律走本地 `theme.style.effectiveCandidateBarHeight` / `candidateTextSize`（含用户覆盖），并保留「`TextView.textSize` 已是 sp，不要重复包 `sp()`」的注释。
+
+### E.5 输入法界面：输入栏与候选
+
+- **ime/bar/InputBarDelegate.kt** — **手改**：`themedHeight = theme.style.effectiveCandidateBarHeight`；剪贴板建议条先判 `it.sensitive && clipboardMaskSensitive` 打码成 `BULLET.repeat(min(42, len))`，否则本地 >42 字截断加「…」；点击取内容 = `ClipboardHelper.currentClipText() ?: ClipboardHelper.lastEntity?.text`。
+- **ime/candidates/CandidateItemUi.kt** — **手改**：取 `theme.style.candidateTextSize/commentTextSize` + `theme.fonts.candidate/comment` + `dp(theme.style.effectiveCandidateViewHeight)`，保留本地「候选字号不缩放（`scaleMode = None`）、不重复包 sp」。
+- **ime/candidates/compact/CompactCandidateDelegate.kt** — **手改**：保留本地展开按钮算法（`unrolledCandidateOffset(visiblePrefix, adapter.visibleCount)`、`fullyVisibleCandidatePrefix(...)`、`refreshUnrolled`），补回被上游删掉的 `_unrolledCandidateOffset` / `unrolledCandidateOffset: StateFlow<Int>` 声明；同时采纳上游 `setCanExpand(...)`、`latestBulk`（取代本地 `lastBulk`）。`bar.unrollButtonStateMachine.push` 调用删除（上游改为 `onCanExpandChanged`，`InputBarDelegate.kt:229` 已接线），`UnrollButtonStateMachine` 类保留给 `UnrolledCandidateOffsetTest`。
+- **ime/candidates/unrolled/CandidatesPagingSource.kt** — **本地**：保留 `IndexedCandidate(index = librime 原始下标)` + `BlacklistStore` + `CandidateGlyphFilter` + `ProjectedCandidatePage`/`loadProjectedCandidatePage`/`rawIndexAfterProjectedCount`；`startIndex = key ?: rawIndexAfterProjectedCount(offset, ...)`（本地语义正确：首页按黑名单投影，后续键为原始下标）。
+- **ime/candidates/unrolled/PagingCandidateViewAdapter.kt** — **手改**：`PagingDataAdapter<IndexedCandidate, CandidateViewHolder>` + 采纳上游 `prepare(highlightedIndex)`，同时加回本地 `var offset` 与 `refreshWith(offset, highlightedIndex)`（偏移未变时只换高亮、不 `refresh()`，避免已 seed 的首页闪白）。`bind` 用本地：`holder.ui.update(item.proto, item.index == highlightedIndex)`、`holder.idx = item.index`（分页源已滤黑名单，显示位置 ≠ librime 下标）。
+- **ime/candidates/unrolled/page/BaseUnrolledCandidatePage.kt / FlexboxUnrolledCandidatePage.kt** — **手改**：保留上游 page 骨架（seed + reload 合并 + `pendingCandidates`），pager 改 `CandidatesPagingSource(rime, total = compactCandidate.latestBulk?.total ?: -1, offset = adapter.offset)`，`seedFromBulk()` 映射成 `IndexedCandidate`，`onShown` 增 `offsetJob` 收集 `unrolledCandidateOffset`（≥0 时 `recyclerView.scrollToPosition(0)` + `refreshWith(...)`；上游 `UnrolledCandidateLayout` 没有本地那版 `resetPosition()`）；Flexbox 版几何回本地：`itemHeight = dp(theme.style.effectiveCandidateBarHeight)`、无 `flexGrow`、`JustifyContent.FLEX_START`。
+- **ime/candidates/unrolled/window/BaseUnrolledCandidateWindow.kt / FlexboxUnrolledCandidateWindow.kt** — **上游（删）**：`git rm`，能力已移植进上面的 `page` 版。
+- **ime/core/BaseInputView.kt** — **手改**：保留本地 `BlacklistStore` + `onBlacklistUpdated` + 菜单「加入黑名单」，import 改 `ime.feedback.InputFeedbackManager`。
+- **ime/core/InputView.kt** — **手改**：整体改上游 page 体系（`KeyboardPage` / `LiquidPage` / `InputHost` / `InputNavigator` / `InputPageFactory` / `InputRoute` / `TrimeInputPageFactory`），保留本地 `CursorLoupeUi` / `TrackpadUi` 绑定与字段、`fi` 背景图必须 `matchParent` 注释；删 `BaseUnrolledCandidateWindow` 引用，新增 `val apiKeyboardPage: KeyboardPage get() = keyboardPage` 取代 `apiKeyboardWindow`。
+- **ime/core/TrimeInputMethodService.kt** — **手改**（10 处）：保留本地 `apiInputView`/`apiLastCommittedText`/`apiRimeReady`、`handleReturnKey` 全量判定（`returnKeyAsEnter` 直发 ENTER、`actionLabel` 优先、多行 `IME_ACTION_UNSPECIFIED` → SEND、`IME_ACTION_NONE` → 回车）、`discardComposition()`（华为文件管理会自行 finish，不能 `processKey(Escape)`）、`ImeSwitchHint.consumeSwitchedAway()`、`beginNewInputSession()`/`englishBuffer` 纠错、`ClipboardHelper.syncOnKeyboardShown()`/`onKeyboardHidden()`；与上游 `resolvePackageName`、`startInputView(info, restarting)`、session-pending 分支（`isSessionPending` + `postRimeJob`）、`editorGeneration`、`RimeDaemon.ensureRimeStarted()` 并存。
+
+### E.6 键盘、页面与动作
+
+- **ime/keyboard/KeyboardPage.kt**（`KeyboardWindow`→`KeyboardPage`，本地 +324/−28）— **手改**：以上游骨架为准，逐条移植本地 7 项救命逻辑：① `selectKeyboardName` 兜底返回主题里真实存在的键盘名（否则零按键、整块空白）；② `attachKeyboard(target, baseId, resetInputState)` 的 ASCII 语义——由 `ascii_mode` 驱动的切换必须 `resetInputState = false`（否则中英切换「按了没反应」），并保留 `lastAsciiMode`；③ `import_preset` 防环 `MAX_IMPORT_PRESET_DEPTH = 8`；④ 符号面板 `SYMBOLS_PAGE_ORDER` 7 组 + `swipeSymbolsPage`/`switchWithSlide` 左右拖动翻页与 `SLIDE_DURATION_MS = 180L`；⑤ 换分组回顶部（`symbolsReturnKeyboardId` + `returnFromSymbolsAfterCommit`）；⑥ 翻页动画后视图归位（否则下次挂载跑出屏幕 = 符号面板空白）；⑦ 本地 HTTP API 的 `currentKeyboardId` 只读副本。上游 `MAX_CACHED_KEYBOARDS = 3` LRU 缓存、`setLayoutRefreshSuspended`/`refreshKeyboards()`/`rebuildKeyboard(...)` 一并保留。
+- **ime/keyboard/Key.kt** — **手改**：取上游构造 `(theme, keyDef)` + `KeyActionToken`/`orAbsent`/`getFirstConnectionOrNull`，移植本地 `hideSymbol`（`symbolLabel` 返回空）、`slideFixed`、`appearanceType` 开头 `if (isShift) return 0`（Shift 三态字形不配蓝底高亮）。
+- **ime/keyboard/Keyboard.kt** — **手改**：键距/键盘高度走 `resolveUserOverride(AppPrefs…keyGapOverride/keyboardHeightOverride…)`（本地用户覆盖），保留本地 `pickLandscape` 横竖屏取值；采纳上游 `floating`/`floatingScalePercent` 语义（`useLandscapeLayout = !floating && context.isLandscapeMode()`、`FloatingKeyboardGeometry.floatingKeyHeight(...)`）。
+- **ime/keyboard/CommonKeyboardActionListener.kt** — **手改**：保留本地「删除键上滑清空」（`CLEAR_SETTLE_MS = 80`，等 Rime 推结果再全选删除）、`handleAction(action, allowAutoPair)` 双参版本（`{xxx}` 文本序列传 `false`，否则 `{braceleft}` 被成对补全改写）、双击空格补句号、Shift 锁定钩子；适配上游 `InputRoute` / `theme.resolveAction(...)` / `keyboardPage`（`KeyboardWindow`→`KeyboardPage`、`KeyActionManager` 已删）。
+- **ime/keyboard/KeyboardResolve.kt / app/src/test/java/…/KeyboardResolveTest.kt** — **本地**：上游删除但 fork 有真实依赖（`selectKeyboardName` 兜底），两文件都保留。
+- **ime/feedback/InputFeedbackManager.kt** — **手改**：跟上游包迁移 `ime/keyboard/` → `ime/feedback/`，保留本地「首次启用自动激活随包钢琴音效」、历史音量 50%→20% 一次性下调（只在该值恰为 50 时改）。
+- **ime/segments/SegmentsPage.kt / ime/switches/SwitchOptionPage.kt** — **上游 + 本地 1 行**：结构取上游（`buildList { if (!sensitive) add(ui.starButton) }`），高度取本地 `theme.style.effectiveCandidateBarHeight`。
+- **ime/symbol/LiquidPage.kt** — **手改**：结构取上游页面体系，保留本地 `SymbolInputRunner.run(isAsciiMode=, isAsciiPunct=, setOption=, clearComposition=, simulateSymbol=)`。
+- **ime/window/BoardWindowManager.kt** — **上游（删）**：`InputNavigator` 取代，本地改动已随 `InputView` / `KeyboardPage` 迁入 page 体系。
+- **ime/broadcast/EnterKeyDisplayDelegate.kt** — **手改**：保留本地 `labelFrom(inputType, imeOptions, actionId, actionLabel)` 全量判定（`returnKeyAsEnter` → default；`actionId != UNSPECIFIED` 且 `actionLabel` 非空 → actionLabel；DONE/GO/NEXT/PREVIOUS/SEARCH/SEND 动作表；`preferCustom`；多行 + `NO_ENTER_ACTION` + `action != NONE` → send），套进上游 `updateLabel(...)` 签名并保留 `Timber.d` 诊断。
+
+### E.7 入口、系统接口与设置
+
+- **TrimeApplication.kt** — **手改**：保留本地 `ImeSwitchHint` 广播接收、`isLandscapeBySize`、`ColorManager.onSystemNightModeChange`；`ClipboardHelper`/`FavoriteHelper` 跟上游迁到 `data.clip`；类声明取上游 `class TrimeApplication : Application(), WorkConfiguration.Provider`，`ThemeManager` 与 `ime.core.ImeSwitchHint` 同时 import。
+- **core/Rime.kt** — **手改**：保留本地 `publishAiPredictionToRime(key, candidates)`（`setRimeOption("ai_prediction", true)` → `setAiPrediction` → `refreshAiPrediction` → `emitResponse`，全程 `runCatching`）、`AsciiTipsGuard.shouldApply` 版 ascii tips、`commitComposition`/`processKeyInner` 定制；采纳上游 session 池（`targetSessionOf`/`activateSessionInternal`/`appOptionsOf`/`loadAppOptions`/`restoreAsciiModeInternal`/`onSessionsDropped`/`restoreRequestedSession`）与 `core.data.*` import；`startup()` 门禁改用 `UserDataManager.isStorageAvailable()`。
+- **daemon/RimeDaemon.kt** — **手改**：以上游新 API（`connections`/`establish`/`ensureEstablished`/`tryStartRimeLocked`、`RimeSession`→`RimeConnection`）为骨架，保留本地 `DeferredStopPolicy` 机制（`daemon/DeferredStopPolicy.kt` + `DeferredStopPolicyTest.kt` 依赖），`sessions` 全改 `connections`；无人赋值的 `startupRetryJob`/`scheduleStartupRetry()` 删除，改为 `Timber.e("Failed to restart rime after deferred stop")`。
+- **provider/RimeDataProvider.kt** — **本地**：保留 `isChildDocumentId`（按路径段判定，F07：裸 `startsWith` 会把 `files/folder-sibling/file` 误判成子文档）、`normalizeDocId`/`moveOrFail`/`resolveDocumentsRoot`/`ensureBaseDir` 的 `canonicalRootPath` 版本。
+- **ui/main/settings/userdict/UserDictionaryFragment.kt** — **上游**：取 `StorageAccess.pickFile` 交互（`private val storageAccess = StorageAccess(this)`、`importFromDoc(doc, merge)`），删除本地 `restoreLauncher`/`importLauncher`/`exportLauncher`/`importFromUri`（字段初始化注册问题随 launcher 一起消失）。
+
+### E.8 原生构建
+
+- **app/src/main/jni/cmake/Rime.cmake** — **本地**：保留 `rime_link_plugin("librime-lua/thirdparty" "librime-lua-deps" "lua5.4/lua.h")` 自写链接逻辑（Windows 无 Developer Mode 时 `file(CREATE_LINK)` 造真符号链接会失败），本地 `librime-predict`/`librime-ai-predict` 插件列表与上游 reproducible-build target 并存。
+- **app/src/main/jni/librime_jni/CMakeLists.txt** — **手改**：include 路径合并 `librime-predict/src` + `librime-ai-predict/src` + `${X11Keysym}`，并采纳上游 `file(GLOB ... CONFIGURE_DEPENDS)`、OpenCC 注释与 `target_link_libraries(... PRIVATE ...)`。
+- **app/src/main/jni/librime_jni/rime_jni.cc** — **手改**：保留本地 `refreshAiPrediction()`（`session(/*requestNewSession=*/false)` + `rime::Service::instance().GetSession(id)` + `ctx->update_notifier()(ctx)`）、`rime_require_module_ai_predict()`、候选 `limit` 16 → 64；与上游 session pool（`activateSession(std::string_view app)`/`sessionCount()`/`shouldForwardNotification(...)`/`SessionHolder`）并存。
+- **submodule 指针（清单外，自动合并取错侧）** — **本地**：`app/src/main/jni/{librime,librime-lua,librime-lua-deps,snappy}` 保持本地 `be751051` 的指针（librime `33e78140` = 1.17.0 等），上游 `93cd488f` 是更旧的 `1c0a468e`/`6da5d6ce`/`9e5bb71d`/`9c28114a`；本地 JNI 用到新 librime 的 session/update_notifier API，回退会编译失败。另删除 4 个上游已从 .gitmodules 移除、工作树残留的未跟踪 submodule 目录（`app/data/rime/essay`、`app/data/rime/luna-pinyin`、`app/data/rime/stroke`、`app/src/main/jni/OpenCC`，内容均在公开仓库可重新 clone；OpenCC 实际取自 `librime/deps/opencc`）。
+
+### E.9 资源
+
+- **app/src/main/res/values/strings.xml / values-zh-rCN / values-zh-rTW** — **本地 + 补上游新键**：品牌 `Azusa`、本地文案与 fork 专属串（`return_key_as_enter`/`blacklist_*`/`custom_phrase_*`/`keyboard_background*`/`ai_prediction_*`）全保留；补入上游 `clipboard_mask_sensitive` 与 `candidates_collapse`/`candidates_backspace`/`candidates_page_up`/`candidates_page_down`；`values` 的 `xmlns:xliff` 修成上游正确值 `urn:oasis:names:tc:xliff:document:1.2`；`exported_n_entries` 三语言统一为 `<plurals>`（代码用 `R.plurals.exported_n_entries` + `getQuantityString`），zh 文件删除重复 `<string name="exported_n_entries">`。三文件均过 `[xml]` 解析校验。
+
+### E.10 测试
+
+- **GeneralStyleTest.kt** — **手改**：取上游 `MaybeStringList` 断言，字体值改成本地主题实际值 `MaybeStringList.Scalar("han.ttf")` / `Scalar("latin.ttf")`（trime.yaml 第 25/29 行）。
+- **ThemeDslExpanderTest.kt** — **本地**：保留 fork 同文件 fixture 方案（fork 删了 `letter`/`scj6` 键盘），解码改用 `ThemeTestSupport.decodeSource("trime", node) { null }`（上游已删 `Theme.decode`）。
+- **ThemeGoldenTest.kt** — **手改**：保留本地 fork 基准（`theme.name = "Azusa"`、5 个键盘、`candidateTextSize 18f`），适配新 API（`theme.style`、`theme.presetColorSchemes`、`pinyin.asciiMode == 0`），并保留上游「每个 keyboard 至少一个键」断言。
+- **ThemeScopeTest.kt** — **本地**：保留「scheme 缺的键继承主题默认配色」（`backColor 0xF7F8FA`、`textColor 0x1A1A1A`、不抛异常），适配新构造签名。
+
+### E.11 清单外连带改动
+
+- **data/clip/ClipboardDao.kt**：新增 `deleteUnpinnedByIds(ids)`（`ClipboardRetention` 落地上游 dao 需要）。
+- **api/LocalApiServer.kt**：`apiKeyboardWindow` → `apiKeyboardPage`（4 处）。
+- **app/src/test/java/com/osfans/trime/data/sync/SyncPathConsistencyTest.kt**：删除 2 个 `OrphanCleaner` 用例（对象已删），保留 normalize/碰撞映射 3 个。
+- **app/src/main/assets/shared/pinyin_simp.{custom,dict,schema}.yaml**：删除 3 个悬空符号链接（上游 pinyin-simp submodule 在本仓库为空目录）。
+- **构建环境（不入库）**：gradle wrapper 9.8.2、AGP 9.4.1、`compileSdk 37` 均为上游抬高；本机补装 `ndk;30.0.16248370`（`Versions.kt:7 DEFAULT_NDK`）、`platforms;android-37.0`、`build-tools;37.0.0`，**未改动任何 gradle 配置**。
+
+### E.12 编译期连带修复（合并提交之后，首轮 `:app:compileDebugKotlin` 169 个错误 → 0）
+
+> 这些文件本身不是冲突文件，或冲突已解但两侧 API 迁移不彻底；改动都是让代码满足合并后的 API，不改任何行为约定。
+
+- **ime/keyboard/Keyboard.kt** — 删掉文件末尾重复的一批顶层私有 helper（`resolvePositive`/`resolveNonNegative`/`resolveOffset`/`pickLandscape`）：它们已由 `ime/keyboard/KeyboardResolve.kt:16/26/32/41/57` 提供（`internal`），重复定义报 `Conflicting overloads` / `Overload resolution ambiguity`。
+- **ime/keyboard/KeyboardPage.kt** — 删除冲突残留的三行（多一个 `}`、重复的 `Timber.d("Switched to keyboard: …")`）与重复的 `/**`；该语法错误曾让文件内 15 处引用被误报 `Unresolved reference`（`refreshKeyboards`/`refreshKeyboardsForFloatingMode`/`setLayoutRefreshSuspended`/`swipeSymbolsPage`/`pressKeyByLabelForApi` 实际都在，700/712/689/610/580 行）。
+- **data/theme/ThemeScope.kt** — `updateScheme` 适配 `ColorScheme = Map<String, String>` 的 typealias 形态：`activeColorScheme = scheme` → 横屏 `LandscapeOverlay.apply(...)` → `inheritUnresolved(...)`（基底改为 `theme.presetColorSchemes[DEFAULT_SCHEME] ?: values.firstOrNull()`）→ `ColorTable.resolve(...)`。fork 的「横屏覆盖 + 缺键继承主题默认配色」能力原样保留（上游原版只有 `updateScheme(scheme)` 一个参数）。
+- **data/theme/ThemeLoader.kt:150** — `Yaml.parseToYamlNode(...)` → `ThemeYaml.parser.parseToYamlNode(...)`（`com.osfans.trime.util.Yaml` 已被上游删除）。
+- **data/theme/BackgroundPatch.kt** — `buildPatchBody(schemes: List<ColorScheme>, …)` 改 `PresetColorSchemes`：`schemes.filterKeys { it != ownSchemeId }` + `(others.toList() + (ownSchemeId to ownColors))`（旧模型里 `ColorScheme` 有 `.id/.colors`，现在是 `Map`）。
+- **ui/main/settings/BackgroundPickerFragment.kt** — 四处 `activeTheme.colorSchemes.find { it.id == SCHEME_ID }?.colors` 换成 `activeTheme.presetColorSchemes[SCHEME_ID]`；`ColorManager.setColorScheme(scheme)` → `setColorScheme(SCHEME_ID)`（上游签名收 id，内部按 prefs 解析）；`import …data.base.DataManager` → `core.data.DataManager`。
+- **ui/main/settings/customphrase/CustomPhraseFragment.kt** — 短语写盘后的重载路径改上游 API：`RimeDaemon.createSession(name)` / `destroySession(name)` → `RimeDaemon.connect(name)` / `disconnect(name)`，`session.runOnReady { updateConfig() }` 保留；外部同步改成 `if (UserDataManager.useExternalSync()) UserDataManager.sync()`（`RimeDataSync` 已删），并去掉不再使用的 `util.appContext` import。
+- **core/data/DataManager.kt** — 补回两个被搬走的常量 `CUSTOM_PHRASE_FILE_NAME = "custom_phrase.txt"`、`BLACKLIST_FILE_NAME = "blacklist.txt"`（原在 `data/base/DataManager.kt`，该文件已删）；`BlacklistStore.kt`/`CustomPhraseStore.kt`/`BackgroundPickerFragment.kt` 的 import 一并改指 `core.data.DataManager`。
+- **ime/candidates/CandidateItemUi.kt** — `theme.generalStyle.effectiveCandidateBarHeight` → `theme.style.…`。
+- **ime/core/BaseInputView.kt** — 删掉过时的 `ime.keyboard.InputFeedbackManager` import（正确包是 `ime.feedback`）。
+- **ime/candidates/unrolled/CandidatesPagingSource.kt** — 补 `import com.osfans.trime.daemon.RimeConnection`（`runOnReady`/`readCandidatesAtomically` 都在上游 `daemon/RimeConnection.kt:28`、`core/RimeApi.kt:129`）。
+- **ime/candidates/unrolled/page/BaseUnrolledCandidatePage.kt / FlexboxUnrolledCandidatePage.kt** — `reload()` 的即时行改为 `PagingData.from(bulk.candidates.mapIndexed { index, proto -> IndexedCandidate(index, proto) })`（分页源类型是 `IndexedCandidate`）；Flexbox 补 `import …data.theme.model.effectiveCandidateBarHeight`；`resetPosition()` → `recyclerView.scrollToPosition(0)`。
+- **测试 3 个** — `PredictiveTypingTest.kt` / `ProductionKeyboardTypingTest.kt` 的 `import …data.base.DataManager` → `core.data.DataManager`；`ProductionKeyboardTypingTest.kt:145` `theme.colorSchemes.first { it.id == "default" }` → `theme.presetColorSchemes.getValue("default")`（并把 `default.colors["k"]` 改成 `default["k"]`）；`ThemeProductionLoadTest.kt:39` `theme.colorSchemes.isNotEmpty()` → `theme.presetColorSchemes.isNotEmpty()`。断言值一个没动。
+
+## E.13 native / CMake 适配（构建可跑通，未改任何 gradle 配置）
+
+上游把 AGP/wrapper/compileSdk 抬高（AGP 9.4.1、gradle 9.8.2、compileSdk 37、NDK 30.0.16248370、cmake 4.1.2），并重写了 `app/src/main/jni` 的依赖来源。**SDK/NDK/cmake 全部按工程声明安装，脚本侧的四处适配都是为了在「本 fork 固定 librime 33e78140」的组合下成立**：
+
+- **app/src/main/jni/CMakeLists.txt** — ① `cmake_minimum_required` 之后加 `set(CMAKE_POLICY_VERSION_MINIMUM 3.5)`（CMake 4 移除了 <3.5 兼容，snappy 子模块 `snappy/CMakeLists.txt:29` 会直接报 `Compatibility with CMake < 3.5 has been removed`）；② spdlog 块的条件改成 `if(ENABLE_LOGGING AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/librime/deps/spdlog/CMakeLists.txt")`——上游 librime 1c0a468e 用 spdlog，本 fork 固定的 33e78140（v1.17.0）用 google-glog，没有 `deps/spdlog`；③ 补回上游删掉的 glog 块（`add_subdirectory(librime/deps/glog)` + `WITH_GFLAGS/WITH_GTEST/WITH_UNWIND OFF` + `-ffile-prefix-map`），并显式 `set(Glog_INCLUDE_PATH …/librime/deps/glog/src)`、`set(Glog_LIBRARY glog)`（`librime/cmake/FindGlog.cmake:22` 用 find_path/find_library 看不到子项目 target）。
+- **app/src/main/jni/cmake/Rime.cmake:161-163** — `target_link_libraries(trime-reproducible-build)` 是关键字签名，而 `librime/src/CMakeLists.txt:168` 对同一 target 用 plain 签名，会报 `The plain signature for target_link_libraries has already been used with the target "rime-static"`；改成 `target_compile_options(<t> PRIVATE "-ffile-prefix-map=${CMAKE_CURRENT_SOURCE_DIR}=.")`（该 INTERFACE 库只提供编译选项，语义等价）。marisa 与 spdlog 两处同改。
+- **app/src/main/jni/cmake/OpenccWorkarounds.cmake** — 追加 `file(COPY "${CMAKE_BINARY_DIR}/librime/deps/opencc/src/opencc_config.h" DESTINATION "${CMAKE_BINARY_DIR}/include/opencc")`：`opencc/Common.hpp:33` 用引号包含 `opencc_config.h`，只会在包含者所在目录找。
+- **Boost tarball 预置（环境，不入库）** — `app/src/main/jni/cmake/Boost.cmake:5-19` 的 `file(DOWNLOAD …)` 相对路径落到 `app/`，无代理时挂死；用 `curl -x 127.0.0.1:7890` 预置 102.9MB 的 `app/boost-1.92.0.tar.xz`（sha256 `9bed76128d4e46755dbe818487788c6fceb6f72b378f4daa49b7e1e600d9088d`，与 `EXPECTED_HASH` 一致），由 CMake 自行解包到 `app/src/main/jni/boost`。
+- **submodule 指针（合并提交内）** — 自动合并取了上游旧指针，改回本地 `be751051` 的：`librime = 33e78140250125871856cdc5b42ddc6a5fcd3cd4`(1.17.0)、`librime-lua = 68f9c364a2d25a04c7d4794981d7c796b05ab627`、`librime-lua-deps = 9c53b362229766a97b83683b9541c46679118a90`、`snappy = 32ded457c0b1fe78ceb8397632c416568d6714a0`。理由：本地 JNI 用新 librime 的 `session(/*requestNewSession=*/false)` / `update_notifier()`，回退上游指针必然编译失败。
+
+## E.14 测试编译/运行期修复 + fork 部署管线回填（用例 478 → 502，全绿）
+
+首轮 `:app:testDebugUnitTest` 是 **478 tests, 15 failed**，逐组修完后 **502 tests, 0 failed, 0 skipped，BUILD SUCCESSFUL**（与基线 502 持平）。
+
+- **daemon/DeferredStopPolicyTest.kt** — 源码文本断言随上游改名：`destroySession` → `disconnect`、`getFirstSessionOrNull` → `getFirstConnectionOrNull`、`"sessions must be rechecked"` → `"connections must be rechecked"`、`scheduleStartupRetry()` → `Timber.e("Failed to restart rime after deferred stop")`（DeferredStopPolicy 的两个函数与 `RimeDaemon.requestFinalizeLocked` 结构原样保留）。
+- **core/data/DataManager.kt（功能回归，非测试问题）** — `sharedDataDir`/`userDataDir`/`prebuiltDataDir`/`stagingDir` 原来在 object 初始化阶段立即读 `TrimeApplication.getInstance()`，JVM 单测里必炸（`NoClassDefFoundError: Could not initialize class`）；改成四个 `by lazy {}`，对外 API 不变。**同时把 fork 的部署管线搬回**：`DEFAULT_CUSTOM_FILE_NAME`/`PACKAGED_MIRROR_DIRS`/`PREDICT_*`/`SCHEMA_LIST_CUSTOM_PATCH`(+LEGACY)、`ensureDefaultCustomConfigLocked()`、`mirrorPackagedDirs()`、`buildPredictDb()`，并在 `sync()` 末尾依次调用（原 `data/base/DataManager.kt` 被删后这些能力在合并树里彻底消失）；`core/data/UserDataManager.ensureDefaultCustomConfig()` 及其 `DEFAULT_CUSTOM_FILE_NAME`/`SCHEMA_LIST_CUSTOM_PATCH` 删除（两套写同一文件必须归一，且上游值是 pinyin_simp，与 fork 默认方案冲突），`core/Rime.kt:462` 改调 `DataManager.sync()`。
+- **ime/keyboard/KeyCode.kt** — 补回 fork 的单测注入点 `internal var androidKeyNameToCode: (String) -> Int`（上游改成内联 `runCatching`，而 `TypingEnhancementsTest`/`ProductionKeyboardTypingTest` 的 `beforeTest` 仍在设该钩子；删钩子等于改测试）。
+- **ime/broadcast/EnterKeyDisplayDelegate.kt** — ① `returnKeyAsEnter` 读 prefs 包 `runCatching{}.getOrDefault(false)`（JVM 单测未初始化 AppPrefs）；② `ACTION_LABEL_ONLY` 不再退回主题动作文案（`if (actionText != null && mode != Mode.ACTION_LABEL_ONLY) return actionText`）——该模式的语义就是「只认 App 给的 actionLabel」，否则与 PREFERRED 无差别。
+- **主题测试 4 个** — `ThemeScopeTest.kt` 的期望值改成不透明 ARGB（`0xFF112233.toInt()` 等，上游 ColorTable 补 alpha）；`ThemeGoldenTest.kt:203` / `ProductionKeyboardTypingTest.kt:106,110` 的 `asciiMode shouldBe true/false` → `1`/`0`（`TextKeyboard.asciiMode` 已是 Int）；`BackgroundPatchTest.kt` 改用 `PresetColorSchemes`（`linkedMapOf("default" to linkedMapOf(…))`）并删 `data.theme.model.ColorScheme` import；`ThemeDslExpanderTest.kt` `Yaml.parseToYamlNode` → `ThemeTestSupport.yaml.parseToYamlNode`、`decodeSource("trime", node)` → `decodeSource("trime", expanded)`。
+- **ThemeGoldenTest / ProductionKeyboardTypingTest 的 behaviors 模型** — 本地 `TextKey.behaviors: Map<KeyBehavior, KeyActionToken>` 已被上游扁平字段取代：`behaviors[CLICK/SWIPE_UP/SWIPE_DOWN]` → `.click`/`.swipeUp`/`.swipeDown`，`hasClickAction` → `click.orAbsent != null`（`data/theme/model/KeyActionToken.kt:30`），「dangling preset」用例改成枚举全部 13 个动作字段取 `KeyActionToken.Plain.token`。**断言值未动**。
+- **ime/symbol/SymbolInputRunnerTest.kt:105** — 源码文本断言的路径 `LiquidWindow.kt` → `LiquidPage.kt`（上游 rename），`ascii_punch` 断言原样。
+- **ime/keyboard/KeyActionTest.kt「Shift+Return」** — 原用主题预置键 `CommitScriptText`，该键只在 `app/src/main/assets/shared/tongwenfeng.trime.yaml:4023` 存在，fork 的 `trime.yaml` 从未定义（`git show be751051:app/src/main/assets/shared/trime.yaml` 无此键，且该文件 `git diff --stat be751051 HEAD` 为空），改成自带 `PresetKey(send = "Shift+Return")` 的 fixture；断言（`KEYCODE_ENTER`、`META_SHIFT_ON`、无 text/command）不变。
+- **SyncPathConsistencyTest.kt / UnrolledCandidateOffsetTest.kt** — 各删 2 个用例：被测类 `OrphanCleaner`（同步引擎整块被上游删除）与 `UnrollButtonStateMachine`（被上游 `onCanExpandChanged` 取代）已不存在，属「测试对象消失」，其余 4 / 6 个用例原样保留。
+- **补回 3 个被上游删除、但被测类仍存在的测试** — `git checkout be751051 -- util/WeakHashSetTest.kt data/theme/ColorKeyTest.kt data/theme/ThemeColorsTest.kt`（14 + 4 + 6 = 24 个用例），只把 `ThemeColorsTest` 适配到 typealias 形态（`ColorScheme("test", mapOf)` → `mapOf`、`theme.colorSchemes.first { it.id == "default" }.colors[k]` → `theme.presetColorSchemes.getValue("default")[k]`），断言值未动。这一步把用例数从 478 拉回基线 502。
+
+### E.14.1 未恢复的用例（无法恢复，非放宽断言）
+
+上游 `c1e62209 test: remove low-value unit tests` 与 `bbf03117 refactor(theme): type color keys…` 删掉的其它测试文件，其**被测类本身已随上游删除**，无法恢复：`data/base/AppScopedDirResolverTest.kt`（`AppScopedDirResolver` 无）、`data/sync/{AtomicLocalFileCopy,BoundedCopyPool,OrphanCleaner,SafDisplayPath,SafTreeWalker,StorageSetupChoice,SyncPathPolicy,SyncRelativePath}Test.kt`（同步引擎整块换成 `core/data/UserDataManager.kt`）、`data/theme/KeyActionManagerTest.kt`（`KeyActionManager` 无）、`provider/DocumentsBaseDirTest.kt`（`DocumentsBaseDir` 无）。相应地，上游新增的 `LiquidKeyboardTest` / `EnterKeyDisplayDelegateTest` / `EditorEnterActionTest` / `FeedbackRequestDispatcherTest` / `FeedbackResourceTest` / `InputBackStackTest` 已计入 502。
+
+### E.14.2 最终验收
+
+```
+cd D:\ai\work\wt-merge
+$env:GRADLE_USER_HOME='D:\Android\gradle-home'
+$env:JAVA_HOME='C:\Program Files\Eclipse Adoptium\jdk-17.0.17.10-hotspot'
+.\gradlew.bat --no-daemon :app:assembleDebug :app:testDebugUnitTest -PbuildABI=arm64-v8a
+```
+
+结果：`BUILD SUCCESSFUL`；`app/build/test-results/testDebugUnitTest/*.xml` 合计 **TOTAL=502 FAIL=0 SKIP=0**（`[xml]` 读取加 `-Raw -Encoding UTF8`）。`app/src/main/assets/shared/luna_pinyin.dict.yaml` 被 `syncRimeSharedData` 重写后已 `git checkout --` 还原，`git status` 干净、无 `MERGE_HEAD`。
+

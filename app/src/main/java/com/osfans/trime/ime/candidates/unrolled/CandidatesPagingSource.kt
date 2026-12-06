@@ -8,6 +8,7 @@ package com.osfans.trime.ime.candidates.unrolled
 import androidx.paging.PagingSource
 import androidx.paging.PagingState
 import com.osfans.trime.core.CandidateProto
+import com.osfans.trime.daemon.RimeConnection
 import com.osfans.trime.data.userdict.BlacklistStore
 import com.osfans.trime.ime.candidates.CandidateGlyphFilter
 import timber.log.Timber

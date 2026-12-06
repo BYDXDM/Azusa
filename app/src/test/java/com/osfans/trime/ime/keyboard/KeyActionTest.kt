@@ -41,7 +41,12 @@ class KeyActionTest :
             }
             `when`("the preset sends Shift+Return") {
                 then("enter keeps the shift mask and carries no text or command") {
-                    val action = plain("CommitScriptText")
+                    // 用本地预置键表达「send: Shift+Return」，不依赖主题里是否定义该键。
+                    val action =
+                        KeyAction(
+                            KeyActionToken.Plain("shiftReturn"),
+                            mapOf("shiftReturn" to PresetKey(send = "Shift+Return")),
+                        )
                     action.code shouldBe KeyEvent.KEYCODE_ENTER
                     action.modifier shouldBe KeyEvent.META_SHIFT_ON
                     action.text shouldBe ""

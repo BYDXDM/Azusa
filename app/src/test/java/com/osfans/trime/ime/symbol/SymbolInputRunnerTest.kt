@@ -102,7 +102,7 @@ class SymbolInputRunnerTest :
         "选项名与 librime 一致，且不再出现拼错的 ascii_punch" {
             SymbolInputRunner.OPTION_ASCII_PUNCT shouldBe "ascii_punct"
             SymbolInputRunner.OPTION_ASCII_MODE shouldBe "ascii_mode"
-            val source = File("src/main/java/com/osfans/trime/ime/symbol/LiquidWindow.kt").readText()
+            val source = File("src/main/java/com/osfans/trime/ime/symbol/LiquidPage.kt").readText()
             source.contains("ascii_punch") shouldBe false
             source.contains("SymbolInputRunner.run") shouldBe true
         }

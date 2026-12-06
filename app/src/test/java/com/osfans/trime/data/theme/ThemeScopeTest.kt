@@ -22,6 +22,7 @@ class ThemeScopeTest :
 
         fun scope() = ThemeScope(theme, ThemeTestSupport::parseHexColor)
 
+        // 解析结果一律是不透明 ARGB（上游 ColorTable 会给缺省 alpha 补 0xFF）。
         val schemeA = mapOf("candidate_text_color" to "#112233")
         val schemeB = mapOf("candidate_text_color" to "#445566")
 
@@ -36,22 +37,22 @@ class ThemeScopeTest :
             s.updateScheme(schemeA)
             Then("colors resolves through the scheme") {
                 s.activeColorScheme shouldBe schemeA
-                s.colors.candidateTextColor shouldBe 0x112233
+                s.colors.candidateTextColor shouldBe 0xFF112233.toInt()
             }
             Then("keys the scheme omits are inherited from the theme's default scheme") {
-                s.colors.backColor shouldBe 0xF7F8FA
-                s.colors.textColor shouldBe 0x1A1A1A
+                s.colors.backColor shouldBe 0xFFF7F8FA.toInt()
+                s.colors.textColor shouldBe 0xFF1A1A1A.toInt()
             }
         }
         Given("a partial scheme that only sets a landscape key") {
             val s = scope()
             s.updateScheme(
-                ColorScheme("user_bg", mapOf("keyboard_back_color_land" to "#00FF00")),
+                mapOf("keyboard_back_color_land" to "#00FF00"),
                 landscape = true,
             )
             Then("the landscape value wins and the rest still resolves instead of throwing") {
-                s.colors.keyboardBackground shouldBe 0x00FF00
-                s.colors.textColor shouldBe 0x1A1A1A
+                s.colors.keyboardBackground shouldBe 0xFF00FF00.toInt()
+                s.colors.textColor shouldBe 0xFF1A1A1A.toInt()
                 s.colors.keyBackColor shouldBe 0x40FFFFFF
             }
         }
@@ -69,17 +70,14 @@ class ThemeScopeTest :
         Given("a scope activated in landscape with a landscape variant") {
             val s = scope()
             s.updateScheme(
-                ColorScheme(
-                    "l",
-                    mapOf(
-                        "candidate_text_color" to "#112233",
-                        "candidate_text_color_land" to "#445566",
-                    ),
+                mapOf(
+                    "candidate_text_color" to "#112233",
+                    "candidate_text_color_land" to "#445566",
                 ),
                 landscape = true,
             )
             Then("the landscape value wins over the base value") {
-                s.colors.candidateTextColor shouldBe 0x445566
+                s.colors.candidateTextColor shouldBe 0xFF445566.toInt()
             }
         }
         Given("a scope with an unresolvable scheme key") {

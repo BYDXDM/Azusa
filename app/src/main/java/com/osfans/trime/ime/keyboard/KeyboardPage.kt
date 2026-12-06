@@ -563,11 +563,7 @@ class KeyboardPage(di: DI) :
         }
         Timber.d("Switched to keyboard: $target")
     }
-        }
-        Timber.d("Switched to keyboard: $target")
-    }
 
-    /**
     /**
      * 测试入口：按标签在当前键盘里找键，并复刻 [KeyView] 的点击分派顺序。
      *
