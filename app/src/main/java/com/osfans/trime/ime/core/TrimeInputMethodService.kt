@@ -478,6 +478,17 @@ open class TrimeInputMethodService : LifecycleInputMethodService() {
                                                 meta = it.modifiers.meta,
                                             ),
                                         )
+                                    if (keyCode == KeyEvent.KEYCODE_DEL) {
+                                        // 诊断（临时）：串流/远程应用里退格「没反应」时，
+                                        // 这一行能区分「按键根本没投递」与「投递成功但应用自己忽略了」。
+                                        val diagInfo = currentInputEditorInfo
+                                        Timber.i(
+                                            "backspace: delivered=$delivered" +
+                                                " inputType=0x${diagInfo?.inputType?.toString(16)}" +
+                                                " imeOptions=0x${diagInfo?.imeOptions?.toString(16)}" +
+                                                " actionId=${diagInfo?.actionId}",
+                                        )
+                                    }
                                     // 无修饰键的退格被目标应用拒收（远程桌面/串流类应用的
                                     // InputConnection 不处理真实按键事件）时退回到文本接口，
                                     // 否则表现为「退格键完全没反应」。
@@ -643,7 +654,7 @@ open class TrimeInputMethodService : LifecycleInputMethodService() {
         // （如 uu远程）不实现 onEditorAction，派发 IME 动作只会静默失败：
         // 键面有反应、远端收不到，表现为「按了发送什么都没发生」。
         if (prefs.keyboard.returnKeyAsEnter.getValue()) {
-            Timber.d("returnKey: forced raw ENTER by preference")
+            Timber.i("returnKey: forced raw ENTER by preference")
             sendDownUpKeyEvents(KeyEvent.KEYCODE_ENTER)
             return
         }
@@ -651,7 +662,7 @@ open class TrimeInputMethodService : LifecycleInputMethodService() {
         // 拿不到 EditorInfo 就退化成普通回车，别让整个输入法崩掉。
         val info =
             currentInputEditorInfo ?: run {
-                Timber.d("returnKey: no EditorInfo -> raw ENTER")
+                Timber.i("returnKey: no EditorInfo -> raw ENTER")
                 sendDownUpKeyEvents(KeyEvent.KEYCODE_ENTER)
                 return
             }
@@ -665,19 +676,19 @@ open class TrimeInputMethodService : LifecycleInputMethodService() {
             // 必须在下面的 NO_ENTER_ACTION 早退之前处理。否则这个分支永远走不到，
             // 按下只插入换行、发不出去（发送键被显示成换行的同一个根因）。
             if (actionId != EditorInfo.IME_ACTION_UNSPECIFIED && !actionLabel.isNullOrEmpty()) {
-                Timber.d("returnKey: custom action actionId=$actionId")
+                Timber.i("returnKey: custom action actionId=$actionId")
                 // performEditorAction 会如实返回「应用有没有接住这个动作」。远程桌面/串流
                 // 类应用（如 UU 远程）不实现 onEditorAction，返回 false 时若不回退，
                 // 表现就是「按了发送什么都没发生」。
                 val handled = ic?.performEditorAction(actionId) ?: false
                 if (!handled) {
-                    Timber.d("returnKey: custom action rejected -> raw ENTER")
+                    Timber.i("returnKey: custom action rejected -> raw ENTER")
                     sendDownUpKeyEvents(KeyEvent.KEYCODE_ENTER)
                 }
                 return
             }
             if (inputType and InputType.TYPE_MASK_CLASS == InputType.TYPE_NULL) {
-                Timber.d("returnKey: TYPE_NULL -> raw ENTER")
+                Timber.i("returnKey: TYPE_NULL -> raw ENTER")
                 sendDownUpKeyEvents(KeyEvent.KEYCODE_ENTER)
                 return
             }
@@ -693,17 +704,17 @@ open class TrimeInputMethodService : LifecycleInputMethodService() {
                         inputType and InputType.TYPE_MASK_CLASS == InputType.TYPE_CLASS_TEXT &&
                             inputType and InputType.TYPE_TEXT_FLAG_MULTI_LINE != 0
                     if (multiLineText && imeOptions and EditorInfo.IME_FLAG_NO_ENTER_ACTION != 0) {
-                        Timber.d("returnKey: multiline w/o action -> performEditorAction SEND")
+                        Timber.i("returnKey: multiline w/o action -> performEditorAction SEND")
                         // 远程桌面/串流类应用（如 UU 远程）的转发输入框不实现
                         // onEditorAction，performEditorAction 会返回 false：这时改发
                         // 真实 Enter 才有反应，否则按下去远端什么都不发生。
                         val handled = ic?.performEditorAction(EditorInfo.IME_ACTION_SEND) ?: false
                         if (!handled) {
-                            Timber.d("returnKey: SEND rejected -> raw ENTER")
+                            Timber.i("returnKey: SEND rejected -> raw ENTER")
                             sendDownUpKeyEvents(KeyEvent.KEYCODE_ENTER)
                         }
                     } else {
-                        Timber.d("returnKey: action unspecified -> raw ENTER")
+                        Timber.i("returnKey: action unspecified -> raw ENTER")
                         sendDownUpKeyEvents(KeyEvent.KEYCODE_ENTER)
                     }
                 }
@@ -711,15 +722,15 @@ open class TrimeInputMethodService : LifecycleInputMethodService() {
                 // IME_ACTION_NONE 是 App 显式声明的「没有动作」，绝不能当发送：
                 // 多行输入框里按下就应该老老实实插一个换行。
                 EditorInfo.IME_ACTION_NONE -> {
-                    Timber.d("returnKey: action none -> raw ENTER")
+                    Timber.i("returnKey: action none -> raw ENTER")
                     sendDownUpKeyEvents(KeyEvent.KEYCODE_ENTER)
                 }
 
                 else -> {
-                    Timber.d("returnKey: performEditorAction action=$action")
+                    Timber.i("returnKey: performEditorAction action=$action")
                     val handled = ic?.performEditorAction(action) ?: false
                     if (!handled) {
-                        Timber.d("returnKey: action rejected -> raw ENTER")
+                        Timber.i("returnKey: action rejected -> raw ENTER")
                         sendDownUpKeyEvents(KeyEvent.KEYCODE_ENTER)
                     }
                 }

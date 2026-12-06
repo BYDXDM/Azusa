@@ -117,9 +117,10 @@ class EnterKeyDisplayDelegate(override val di: DI) : DIAware {
     /** Updates the visible text before notifying listeners, without repeating unchanged labels. */
     private fun updateLabel(inputType: Int, imeOptions: Int, actionId: Int, actionLabel: CharSequence?) {
         val computed = labelFrom(inputType, imeOptions, actionId, actionLabel)
-        // 诊断：回车键显示成「换行/发送」时，这一行能直接指出是哪个 EditorInfo 字段决定的。
-        // 用 debug 级别：release 只丢 VERBOSE/DEBUG，避免每次切换编辑框都往正式版日志里刷一行。
-        Timber.d(
+        // 诊断（临时）：回车键显示成「换行/发送」时，这一行能直接指出是哪个 EditorInfo
+        // 字段决定的。用 info 级别是为了让正式版也能从「实时日志」里取证——真机不在开发
+        // 机上时，用户截图这一行就是唯一的现场。每次切换编辑框只刷一行，代价可接受。
+        Timber.i(
             "enterLabel: inputType=0x${inputType.toString(16)} imeOptions=0x${imeOptions.toString(16)}" +
                 " actionId=$actionId actionLabel=$actionLabel mode=$mode -> $computed",
         )
