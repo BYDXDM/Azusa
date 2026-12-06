@@ -11,7 +11,7 @@ import timber.log.Timber
 /**
  * 润色与续写的纯逻辑：不碰任何 Android API，可以被 JVM 单测直接驱动。
  *
- * 界面侧只提供 [Host]（读写光标前后的文本、轻提示），网络侧只提供 [Gateway]。
+ * 界面侧只提供 [Host]（读写光标前后的文本），网络侧只提供 [Gateway]。
  */
 object AiTextActions {
     /** 请求里最多带多少字：够表达一句话，又不至于把整段文章发出去。 */
@@ -19,9 +19,6 @@ object AiTextActions {
 
     /** 续写最多同时列几条。 */
     const val MAX_SUGGESTIONS = 3
-
-    const val POLISH_FAILED_HINT = "润色暂时不可用"
-    const val CONTINUATION_FAILED_HINT = "续写暂时不可用"
 
     enum class Kind { POLISH, CONTINUATION }
 
@@ -34,12 +31,6 @@ object AiTextActions {
 
         /** 把光标前仍是 [expected] 的那段文本替换成 [replacement]。 */
         fun replaceBeforeCursor(expected: String, replacement: String)
-
-        /** 在光标处插入文本（续写结果被点选时用）。 */
-        fun insert(text: String)
-
-        /** 一次轻提示；输入法里禁止弹窗。 */
-        fun hint(message: String)
     }
 
     /** 网络侧：返回该动作的候选（润色只取第一条），失败时抛异常。 */
@@ -60,7 +51,7 @@ object AiTextActions {
         val requested = requestText(host) ?: return Outcome.NOT_APPLICABLE
         val rewritten = runCatching { gateway.complete(Kind.POLISH, requested).firstOrNull() }
             .getOrElse {
-                fail(host, Kind.POLISH, it)
+                fail(Kind.POLISH, it)
                 return Outcome.UNAVAILABLE
             }
             ?.trim()
@@ -74,14 +65,14 @@ object AiTextActions {
     /**
      * 续写：读光标前 [MAX_INPUT_CHARS] 字 → 请求接续 → 返回候选。
      *
-     * 只返回候选，不改文档；上屏由用户点选后调用 [Host.insert]。
+     * 只返回候选，不改文档；上屏只发生在用户点选候选之后（见 AiCandidateMenus）。
      */
     suspend fun continuation(host: Host, allowed: Boolean, gateway: Gateway): List<String> {
         if (!allowed) return emptyList()
         val requested = requestText(host) ?: return emptyList()
         return runCatching { gateway.complete(Kind.CONTINUATION, requested) }
             .getOrElse {
-                fail(host, Kind.CONTINUATION, it)
+                fail(Kind.CONTINUATION, it)
                 return emptyList()
             }
             .map { it.trim() }
@@ -95,10 +86,9 @@ object AiTextActions {
         return before.takeLast(MAX_INPUT_CHARS).takeIf { it.isNotBlank() }
     }
 
-    private fun fail(host: Host, kind: Kind, error: Throwable) {
+    /** 与 [AiPredictionController] 同一口径：失败只留一行日志，不弹窗、不提示、不重试。 */
+    private fun fail(kind: Kind, error: Throwable) {
         if (error is CancellationException) throw error
-        // 输入法里弹窗会打断打字：失败只留一行日志 + 一次轻提示，不重试。
         Timber.w(error, "AI %s failed", kind.name.lowercase())
-        host.hint(if (kind == Kind.POLISH) POLISH_FAILED_HINT else CONTINUATION_FAILED_HINT)
     }
 }

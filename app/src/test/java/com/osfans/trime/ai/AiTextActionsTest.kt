@@ -50,7 +50,7 @@ class AiTextActionsTest :
             host.text shouldBe "今天开会讨论方案的细节"
         }
 
-        "请求失败不抛给调用方，只留一次轻提示" {
+        "请求失败不抛给调用方、不改文档（失败只记日志）" {
             val host = FakeHost("写个总结")
             val gateway =
                 RecordingGateway { _, _ ->
@@ -59,7 +59,6 @@ class AiTextActionsTest :
 
             AiTextActions.polish(host, allowed = true, gateway = gateway) shouldBe AiTextActions.Outcome.UNAVAILABLE
 
-            host.hints shouldContainExactly listOf(AiTextActions.POLISH_FAILED_HINT)
             host.replacements.isEmpty() shouldBe true
             host.text shouldBe "写个总结"
         }
@@ -72,7 +71,6 @@ class AiTextActionsTest :
 
             gateway.calls.isEmpty() shouldBe true
             host.replacements.isEmpty() shouldBe true
-            host.hints.isEmpty() shouldBe true
         }
 
         "续写只返回候选、不动文档，失败时返回空列表" {
@@ -86,7 +84,7 @@ class AiTextActionsTest :
 
             val failing = RecordingGateway { _, _ -> throw IOException("HTTP 401: bad key") }
             AiTextActions.continuation(host, allowed = true, gateway = failing).isEmpty() shouldBe true
-            host.hints shouldContainExactly listOf(AiTextActions.CONTINUATION_FAILED_HINT)
+            host.text shouldBe "明天上午十点开会"
         }
     })
 
@@ -107,20 +105,11 @@ private class FakeHost(
     var text: String,
 ) : AiTextActions.Host {
     val replacements = mutableListOf<Pair<String, String>>()
-    val hints = mutableListOf<String>()
 
     override fun readBeforeCursor(maxChars: Int): String? = text.takeLast(maxChars)
 
     override fun replaceBeforeCursor(expected: String, replacement: String) {
         replacements.add(expected to replacement)
         text = text.dropLast(expected.length) + replacement
-    }
-
-    override fun insert(text: String) {
-        this.text = this.text + text
-    }
-
-    override fun hint(message: String) {
-        hints.add(message)
     }
 }

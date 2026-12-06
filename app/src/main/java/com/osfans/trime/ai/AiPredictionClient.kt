@@ -69,7 +69,7 @@ object AiPredictionClient {
     ): Result = withContext(Dispatchers.IO) {
         val lastLine = userText.substringAfterLast('\n')
         val chat = chat(endpoint, model, apiKey, predictionPrompt, userText)
-        Result(parseCandidates(chat.content).filter { it != lastLine }, chat.usage)
+        Result(asIOException { parseCandidates(chat.content) }.filter { it != lastLine }, chat.usage)
     }
 
     /**
@@ -84,9 +84,21 @@ object AiPredictionClient {
         prompt: Prompt,
         userText: String,
     ): ChatResult = withContext(Dispatchers.IO) {
-        val root = JSONObject(post(endpoint, apiKey, buildBody(model, prompt, userText)))
-        ChatResult(extractContent(root), parseUsage(root))
+        val root = asIOException {
+            JSONObject(post(endpoint, apiKey, buildBody(model, prompt, userText)))
+        }
+        ChatResult(asIOException { extractContent(root) }, parseUsage(root))
     }
+
+    /** 模型正文不是合法 JSON 等解析错误也按 [IOException] 抛出，调用方只需静默处理一种异常。 */
+    private inline fun <T> asIOException(block: () -> T): T =
+        try {
+            block()
+        } catch (e: IOException) {
+            throw e
+        } catch (e: Exception) {
+            throw IOException("bad response: ${e.message}", e)
+        }
 
     private fun buildBody(
         model: String,

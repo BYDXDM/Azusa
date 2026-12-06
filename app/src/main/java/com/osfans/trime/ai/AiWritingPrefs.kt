@@ -26,7 +26,7 @@ object AiWritingPrefs {
     const val CONTINUATION_SUMMARY = "长按候选词，让 AI 接着写几句；结果先列出来，点了才上屏"
     const val PRIVACY_TITLE = "隐私说明"
     const val PRIVACY_SUMMARY =
-        "润色与续写只在你点选菜单时，把光标前最多 200 字发送到上面填写的 AI 服务；请求失败只记日志与一次轻提示。"
+        "润色与续写只在你点选菜单时，把光标前最多 200 字发送到上面填写的 AI 服务；请求失败只记一行日志，不弹窗、不改文档。"
 
     fun polishEnabled(): Boolean = shared().getBoolean(POLISH_ENABLED, false)
 

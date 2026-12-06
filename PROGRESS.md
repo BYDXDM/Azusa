@@ -43,3 +43,20 @@
 - 修复后：Rime 正常部署（`mydomain.prism.bin` / `.table.bin` / `.reverse.bin` 齐全），
   键盘渲染正常，**点 `nihao` 出候选 `你好 你 里`**，中英切换双向、Shift 出大写、联想候选均正常。
 - 全量单测 353 用例 / 0 失败。详见 `ISSUE-ANALYSIS.md` §9。
+
+## 2026-12-06 AI 润色与续写（feat/ai-polish）
+
+目标：复用 `ai/` 现有云端底座，光标前 ≤200 字润色后原地替换；续写先出候选、点了才上屏。两项默认关闭。
+
+改动（12 文件 / 680 insertions / 41 deletions，相对 ab82f787）：
+- `ai/AiEndpoints.kt`（新）：润色/续写的 prompt 与端点编排；`ai/AiWritingGateway.kt`（新）：把 `AiPredictionClient` 包成 AiTextActions.Gateway。
+- `ai/AiTextActions.kt`（新）：纯逻辑，润色 deleteSurroundingText+commitText 原地替换、续写只返回候选；失败只留一行 Timber.w，不弹窗、不提示。
+- `ai/AiWritingPrefs.kt`（新）：两个开关，默认 false。
+- `ime/candidates/AiCandidateMenus.kt`（新）：候选栏长按菜单入口（润色/续写）。
+- `ime/core/TrimeInputMethodService.kt`：Host 实现（读光标前文本、替换、提交候选）。
+- `settings/AiPredictionSettingsFragment.kt`：两个开关 + 隐私说明。
+- `ai/AiTextActionsTest.kt`（新）：5 个 JVM 单测（含失败不外抛、空文本不适用、续写只返回候选）。
+
+验证：`:app:assembleDebug` + `:app:testDebugUnitTest -PbuildABI=arm64-v8a` 通过；52 个 XML / 507 用例 / 0 失败 / 0 skipped（基线 502 + 新增 5）。
+
+待补：反向验证（把 base url 改成 http://127.0.0.1:1 真跑一次，确认不崩不卡只留一行日志）与真机长按菜单取证尚未在这轮跑；代码路径上失败分支已由单测覆盖，设备侧仍待验。

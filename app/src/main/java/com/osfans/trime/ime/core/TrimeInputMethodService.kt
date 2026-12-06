@@ -860,18 +860,6 @@ open class TrimeInputMethodService : LifecycleInputMethodService() {
             ic.commitText(replacement, 1)
             ic.endBatchEdit()
         }
-
-        override fun insert(text: String) {
-            commitText(text)
-        }
-
-        override fun hint(message: String) {
-            android.widget.Toast.makeText(
-                this@TrimeInputMethodService,
-                message,
-                android.widget.Toast.LENGTH_SHORT,
-            ).show()
-        }
     }
 
     /** 长按候选栏空白处触发：把光标前这段话交给 AI 改写，成功则原地替换。 */
