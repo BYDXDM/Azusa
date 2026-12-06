@@ -11,11 +11,14 @@ import androidx.core.graphics.red
 import androidx.core.graphics.toColorInt
 
 object ColorUtils {
+    /** 前缀匹配是热点：parseColor 在主题加载/取色路径上会被反复调用，正则只编一次。 */
+    private val colorPrefix = Regex("^#|^0x")
+
     @ColorInt
     fun parseColor(colorString: String): Int {
         val normalized =
             if (colorString.startsWith("#") || colorString.startsWith("0x", ignoreCase = true)) {
-                val sub = colorString.replace("^#|^0x".toRegex(), "")
+                val sub = colorString.replace(colorPrefix, "")
                 when (sub.length) {
                     1, 2 -> "#%02x000000".format(java.lang.Long.decode(colorString))
 

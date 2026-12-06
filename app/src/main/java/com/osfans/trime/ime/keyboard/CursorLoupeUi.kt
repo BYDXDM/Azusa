@@ -65,6 +65,9 @@ class CursorLoupeUi(
     private val ellipsizePaint = TextPaint(textPaint)
     private val bubbleRect = RectF()
 
+    /** 拖动时 [onDraw] 每帧都会重跑，文字与可用宽度没变就直接复用上次的裁剪结果。 */
+    private val beforeFitter = FittedTextCache(textPaint::measureText)
+
     /** 气泡宽度：只容得下光标前后几个字，像放大镜而不是第二根横条。 */
     private val bubbleWidth = dp(168)
 
@@ -202,10 +205,7 @@ class CursorLoupeUi(
         val baseline = h / 2f - textHeight / 2f - textPaint.fontMetrics.ascent
 
         val half = w / 2f
-        var beforeShown = beforeText
-        while (beforeShown.isNotEmpty() && textPaint.measureText(beforeShown) > half - pad * 2) {
-            beforeShown = beforeShown.substring(1)
-        }
+        val beforeShown = beforeFitter.get(beforeText, half - pad * 2)
         val afterLimit = w - half - pad * 2
         var afterShown = afterText
         if (textPaint.measureText(afterShown) > afterLimit) {
@@ -219,5 +219,53 @@ class CursorLoupeUi(
         val caretBottom = h / 2f + textHeight / 2f + dp(2f)
         canvas.drawRect(caretX, caretTop, caretX + CARET_STROKE, caretBottom, caretPaint)
         canvas.drawText(afterShown, caretX + CARET_STROKE / 2 + pad, baseline, textPaint)
+    }
+}
+
+/**
+ * 返回 [text] 里能放进 [limit] 宽度的最长后缀——放大镜里光标左侧那段文字是贴着竖线
+ * 右对齐的，所以砍掉的永远是最左边那部分。
+ *
+ * 原实现每砍掉一个字符就重新量一次剩下的整段宽度，字符越多量得越久（O(n²)）；
+ * 这里改成对「后缀起点下标」做二分，量宽次数从最坏 O(n) 降到 O(log n)，结果集合不变。
+ * [measure] 由调用方注入，便于在单测里统计真实的量宽次数。
+ */
+internal fun fitSuffix(
+    text: String,
+    limit: Float,
+    measure: (String) -> Float,
+): String {
+    if (text.isEmpty() || measure(text) <= limit) return text
+    var lo = 1
+    var hi = text.length
+    while (lo < hi) {
+        val mid = (lo + hi) / 2
+        if (measure(text.substring(mid)) <= limit) hi = mid else lo = mid + 1
+    }
+    return text.substring(lo)
+}
+
+/**
+ * [fitSuffix] 的结果缓存：键是（文字, 可用宽度）。
+ *
+ * 放大镜跟着光标走，拖动时每帧都要重画一次，但绝大多数帧的正文与气泡宽度都没变，
+ * 命中缓存时量宽次数为 0；只有光标真的挪到新位置才需要重新裁剪一次。
+ */
+internal class FittedTextCache(
+    private val measure: (String) -> Float,
+) {
+    private var key: Pair<String, Float>? = null
+    private var value = ""
+
+    fun get(
+        text: String,
+        limit: Float,
+    ): String {
+        val k = text to limit
+        if (k != key) {
+            key = k
+            value = fitSuffix(text, limit, measure)
+        }
+        return value
     }
 }

@@ -43,3 +43,73 @@
 - 修复后：Rime 正常部署（`mydomain.prism.bin` / `.table.bin` / `.reverse.bin` 齐全），
   键盘渲染正常，**点 `nihao` 出候选 `你好 你 里`**，中英切换双向、Shift 出大写、联想候选均正常。
 - 全量单测 353 用例 / 0 失败。详见 `ISSUE-ANALYSIS.md` §9。
+
+
+---
+
+# PROGRESS — perf/clean（分支 feat/perf-clean，基线 develop @ ab82f787）
+
+## 任务与地界
+- 目标：ColorUtils 正则常量化、CursorLoupeUi 去掉 O(n²) 重算、删三查皆空的死代码。
+- 只改：ColorUtils.kt、CursorLoupeUi.kt、复核确认无人引用的文件；未动 KeyView/KeyboardView/ColorManager/GeneralStyle/assets/shared/TrimeInputMethodService/ai。
+- 开工前 `git status` 干净；`git rev-parse --short HEAD` = ab82f787。
+
+## 基线（改前）
+- `./gradlew.bat :app:testDebugUnitTest` → BUILD SUCCESSFUL in 2m 41s。
+- 测试报告：51 个 suite / **502 用例 / skipped 0 / failures 0 / errors 0**。
+
+## 改动 1：ColorUtils.kt（正则只编一次）
+- 改前 `ColorUtils.kt:18`：`colorString.replace("^#|^0x".toRegex(), "")` —— 每次调用都重新编译正则，而 `parseColor` 在主题取色/加载路径上被反复调用（调用点：ColorManager.kt:195,197,226、ColorTable.kt:117、ThemeDiagnostics.kt:414、ThemeScope.kt:28）。
+- 改后：对象内 `private val colorPrefix = Regex("^#|^0x")`，第 18 行 `colorString.replace(colorPrefix, "")`。
+- 行为不变：同一 pattern、同大小写敏感、同样只替换开头一处。
+
+## 改动 2：CursorLoupeUi.kt（O(n²) → O(log n) + 缓存）
+- 改前（`CursorLoupeUi.onDraw`，基线 205-209 行）：`while (beforeShown.isNotEmpty() && textPaint.measureText(beforeShown) > half - pad * 2) { beforeShown = beforeShown.substring(1) }` —— 每砍 1 个字就重量一次剩下的整段宽度，最坏 O(n) 次 measureText，字符串拼接 O(n²)；拖动光标时 onDraw 每帧都重跑。
+- 改后：`val beforeShown = beforeFitter.get(beforeText, half - pad * 2)`；`fitSuffix()` 对「后缀起点下标」二分（最坏 O(log n) 次 measureText），`FittedTextCache` 以 (text, limit) 为键缓存，命中时 measureText 次数 = 0。
+- 视觉不变：后缀裁剪结果与旧实现逐字一致（单测用 8 组文本 × 8 个 limit 与旧 naive 实现全等断言）。
+- 量宽次数（单测实测，`app/src/test/java/com/osfans/trime/ime/keyboard/CursorLoupeFitSuffixTest.kt`）：
+
+  | 文本长度 n | 旧实现 naive | 新实现 fitSuffix |
+  |---|---|---|
+  | 8 | 6 | 4 |
+  | 16 | 14 | 5 |
+  | 32 | 30 | 6 |
+  | 64 | 62 | 7 |
+
+- 拖动场景：60 帧静止重画只量宽 5 次（第一帧 5 次，之后命中缓存 0 次）；正文换一格才重新裁剪。
+- 微基准（JVM，200000 次调用）：naive 80 ms → fitSuffix 43 ms。
+- 测试：新增 5 个用例，`--tests com.osfans.trime.ime.keyboard.CursorLoupeFitSuffixTest` → BUILD SUCCESSFUL，XML tests=5 skipped=0 failures=0（日志 D:\ai\work\ime-goals\perf-clean-tmp\loupe-test.log）。
+
+## 改动 3：死代码删除（DELETED.md 有逐条三查输出）
+删了 5 组、净删 184 行（含连带无人用的成员/import）：
+1. Keyboard.kt：`getNearestKeys` + 只被它调用的 `computeNearestNeighbors`/`gridNeighbors`/`proximityThreshold`/`mCellWidth`/`mCellHeight`/`keyWidth` + companion 的 `GRID_*`/`SEARCH_DISTANCE` + `kotlin.math.pow`。
+2. RimeDaemon.kt：`restartRime` + `restartId`。
+3. InputView.kt：`showCursorLoupe`/`hideCursorLoupe`/`refreshCursorLoupe` 三个包装（KeyView 走的是 `keyboardView.loupe` 直接调用）。
+4. Drawable.kt：`borderlessRippleDrawable`/`pressHighlightDrawable`/`circlePressHighlightDrawable`/`borderDrawable`（两个重载）+ 5 个 import。
+5. Exception.kt：`errorArg`/`errorRuntime`。
+复核命令与命中数见 DELETED.md；三查（全仓符号 / 字符串·反射·xml 注册名 / res+Manifest+jni+assets+tools）全空才删。
+
+### 删除时踩到的一处「测试即引用」（已回退，重要）
+- 第一次连 `RimeDaemon.sendNotification` 一起删了（它确实只被 `restartRime` 调用），结果全套 507 用例里唯一失败的就是它：
+  `DeferredStopPolicyTest > RimeDaemon 在启动完成时复核挂起的停止请求 FAILED → java.lang.StringIndexOutOfBoundsException at DeferredStopPolicyTest.kt:112`。
+- 原因：`DeferredStopPolicyTest.kt:108-115` 是扫源码文本的结构测试，它从 `init {` 切到 `private inline fun sendNotification` 再断言片段里有 `stateFlow.collect` / `DeferredStopPolicy.shouldStopOnReady`；函数一删，`indexOf` 返回 -1，`substring` 直接抛。
+- 处置：回退 `sendNotification`（连同 `NotificationCompat`/`notificationManager` 两个 import），只留 `restartRime`/`restartId` 的删除；DELETED.md 记「测试锚点引用 → 存疑保留」。不改那个测试：它不在任务书地界里。
+
+## 收尾验证（都在 feat/perf-clean 工作树上实跑）
+- `:app:assembleDebug :app:testDebugUnitTest -PbuildABI=arm64-v8a` → **BUILD SUCCESSFUL**，APK `app/build/outputs/apk/debug/trime-arm64-v8a-debug.apk` 24.3 MB（日志 D:\ai\work\ime-goals\perf-clean-tmp\final-green.log）。
+- 测试报告 HTML：**507 tests / 0 failures / 0 skipped**（基线 502 → +5 全是新增的 loupe 单测；没删任何测试用例，skipped 仍为 0）。
+- `spotlessCheck --rerun-tasks` → BUILD SUCCESSFUL（6 tasks executed，日志 D:\ai\work\ime-goals\perf-clean-tmp\spotless-rerun.log）。
+- 坑 1：`assembleDebug` 与 `spotlessCheck` 放同一次调用会撞仓库自带的 Gradle 校验错误（`:spotlessKotlin` 用了 `:app:installOpenCCData` 的输出却没声明依赖；根 build.gradle.kts:18 的 target 是 `**/*.kt`，把 app/build 下的生成文件也扫进来了）。分开跑即可，与本次改动无关。
+- 坑 2：`BUILD_ABI` 必须给 `arm64-v8a`。不打这个参数时 `:app:buildCMakeDebug[armeabi-v7a]` 会挂：`liolib.c:706:8: error: call to undeclared function 'fseeko'`。这是仓库自带已知问题（.github/workflows/build-fork.yml:47 固定 `BUILD_ABI: arm64-v8a`，:62 注释写明 NDK r27+ 下 liolib.c 的 fseeko/ftello 报错），与本次改动无关：submodule 无 drift，diff 里没有任何 C/C++/CMake 文件。
+
+## 反向验证（证明三查真的会报错）
+- 挑「存疑保留」的 `app/src/main/java/com/osfans/trime/util/NaiveDustman.kt`（被 `SchemaListFragment.kt:15,27` 直接 new），临时删掉后 `:app:compileDebugKotlin` → **BUILD FAILED**：
+  ```
+  e: file:///D:/ai/work/wt-clean/app/src/main/java/com/osfans/trime/ui/main/settings/schema/SchemaListFragment.kt:15:30 Unresolved reference 'NaiveDustman'.
+  e: file:///D:/ai/work/wt-clean/app/src/main/java/com/osfans/trime/ui/main/settings/schema/SchemaListFragment.kt:27:27 Unresolved reference 'NaiveDustman'.
+  ```
+  （日志 D:\ai\work\ime-goals\perf-clean-tmp\reverse-verify.log）
+- 贴完立刻 `git checkout -- app/src/main/java/com/osfans/trime/util/NaiveDustman.kt` 还原，`git status --short` 对该文件为空。
+
+## 环境副作用（不是本次改动，收尾已还原）
+- 每次构建 `syncRimeSharedData` 都会把 `app/data/rime/*` 镜像进 `app/src/main/assets/shared/`，把 `app/src/main/assets/shared/luna_pinyin.dict.yaml` 从 669063 行改写成 70842 行。任务书禁止动 assets/shared/，收尾 `git checkout --` 还原，不提交。

@@ -15,7 +15,6 @@ import com.osfans.trime.ime.keyboard.KeyboardPrefs.isLandscapeMode
 import splitties.bitflags.hasFlag
 import splitties.dimensions.dp
 import kotlin.math.abs
-import kotlin.math.pow
 
 /** 從YAML中加載鍵盤配置，包含多個[按鍵][Key]。  */
 @Suppress("ktlint:standard:property-naming")
@@ -32,9 +31,6 @@ class Keyboard(
             AppPrefs.defaultInstance().keyboard.keyGapOverride.getValue(),
             resolvePositive(selfConfig?.horizontalGap, theme.generalStyle.horizontalGap) { context.dp(it) },
         ) { context.dp(it) }
-
-    /** 默認鍵寬  */
-    private val keyWidth: Int = (allowedWidth * theme.generalStyle.keyWidth / 100).toInt()
 
     /** 默認鍵高 (NOTE: 无需 dp 转换，会被 keyboardHeight 等比例缩放) */
     private val keyHeight: Int =
@@ -110,14 +106,7 @@ class Keyboard(
     private val landscapePercent =
         resolvePositive(selfConfig?.landscapeSplitPercent, preferredSplitPercent)
 
-    // Variables for pre-computing nearest keys.
     private val labelTransform = selfConfig?.labelTransform ?: TextKeyboard.LabelTransform.NONE
-    private var mCellWidth = 0
-    private var mCellHeight = 0
-    private var gridNeighbors: Array<IntArray?>? = null
-
-    private val proximityThreshold: Int =
-        (keyWidth * SEARCH_DISTANCE).pow(2).toInt() // Square it for comparison
     val isLock = selfConfig?.lock ?: false // 切換程序時記憶鍵盤
     val asciiKeyboard: String? = selfConfig?.asciiKeyboard // 英文鍵盤
 
@@ -490,67 +479,6 @@ class Keyboard(
         return result
     }
 
-    private fun computeNearestNeighbors() {
-        // Round-up so we don't have any pixels outside the grid
-        mCellWidth = (minWidth + GRID_WIDTH - 1) / GRID_WIDTH
-        mCellHeight = (height + GRID_HEIGHT - 1) / GRID_HEIGHT
-        gridNeighbors = arrayOfNulls(GRID_SIZE)
-        val indices = IntArray(mKeys.size)
-        val gridWidth = GRID_WIDTH * mCellWidth
-        val gridHeight = GRID_HEIGHT * mCellHeight
-        var x = 0
-        while (x < gridWidth) {
-            var y = 0
-            while (y < gridHeight) {
-                var count = 0
-                for (i in mKeys.indices) {
-                    val key = mKeys[i]
-                    if (key.squaredDistanceFrom(x, y) < proximityThreshold ||
-                        key.squaredDistanceFrom(x + mCellWidth - 1, y) < proximityThreshold ||
-                        (
-                            key.squaredDistanceFrom(x + mCellWidth - 1, y + mCellHeight - 1)
-                                < proximityThreshold
-                            ) ||
-                        key.squaredDistanceFrom(x, y + mCellHeight - 1) < proximityThreshold ||
-                        key.isInside(x, y) ||
-                        key.isInside(x + mCellWidth - 1, y) ||
-                        key.isInside(x + mCellWidth - 1, y + mCellHeight - 1) ||
-                        key.isInside(x, y + mCellHeight - 1)
-                    ) {
-                        indices[count++] = i
-                    }
-                }
-                val cell = IntArray(count)
-                System.arraycopy(indices, 0, cell, 0, count)
-                gridNeighbors?.set(y / mCellHeight * GRID_WIDTH + x / mCellWidth, cell)
-                y += mCellHeight
-            }
-            x += mCellWidth
-        }
-    }
-
-    /**
-     * Returns the indices of the keys that are closest to the given point.
-     *
-     * @param x the x-coordinate of the point
-     * @param y the y-coordinate of the point
-     * @return the array of integer indices for the nearest keys to the given point. If the given
-     * point is out of range, then an array of size zero is returned.
-     */
-    fun getNearestKeys(
-        x: Int,
-        y: Int,
-    ): IntArray? {
-        if (gridNeighbors == null) computeNearestNeighbors()
-        if (x in 0 until minWidth && y in 0 until height) {
-            val index = y / mCellHeight * GRID_WIDTH + x / mCellWidth
-            if (index < GRID_SIZE) {
-                return gridNeighbors!![index]
-            }
-        }
-        return IntArray(0)
-    }
-
     val isLabelUppercase: Boolean
         get() = labelTransform == TextKeyboard.LabelTransform.UPPERCASE
 
@@ -559,15 +487,10 @@ class Keyboard(
         const val EDGE_RIGHT = 0x02
         const val EDGE_TOP = 0x04
         const val EDGE_BOTTOM = 0x08
-        private const val GRID_WIDTH = 10
-        private const val GRID_HEIGHT = 5
-        private const val GRID_SIZE = GRID_WIDTH * GRID_HEIGHT
+
         private const val MAX_TOTAL_WEIGHT = 100
 
         /** 可滚动面板视口内的标准行数，与普通键盘的观感对齐。 */
         private const val VIEWPORT_ROWS = 5
-
-        /** Number of key widths from current touch point to search for nearest keys.  */
-        const val SEARCH_DISTANCE = 1.4f
     }
 }
