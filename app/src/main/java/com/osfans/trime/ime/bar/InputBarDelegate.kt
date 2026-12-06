@@ -62,6 +62,9 @@ import splitties.views.dsl.core.matchParent
 import java.util.concurrent.Executor
 import kotlin.coroutines.resume
 
+/** 同一条剪贴内容最多抢占候选栏的次数。 */
+private const val MAX_CLIPBOARD_SUGGESTION_SHOWS = 2
+
 class InputBarDelegate(override val di: DI) :
     DIAware,
     InputBroadcastReceiver {
@@ -89,22 +92,44 @@ class InputBarDelegate(override val di: DI) :
     private var isClipboardFresh: Boolean = false
     private var isInlineSuggestionPresent: Boolean = false
 
+    /** 当前这条剪贴内容已经抢占候选栏的次数，换内容时清零。 */
+    private var clipboardSuggestionShows = 0
+    private var lastClipboardText: String? = null
+
     @Keep
     private val onClipboardUpdateListener = ClipboardHelper.OnClipboardUpdateListener {
         if (!clipboardSuggestion) return@OnClipboardUpdateListener
         service.lifecycleScope.launch {
             if (it.text.isNullOrEmpty()) {
                 isClipboardFresh = false
-            } else {
+            } else if (takeClipboardSuggestionSlot(it.text)) {
                 // 长文本截断后必须带省略号：否则不同内容的前 42 字相同，
                 // 建议条看起来就像「重复显示同一项」
                 alwaysUi.clipboardUi.text.text =
                     if (it.text.length > 42) it.text.take(42) + "…" else it.text
                 isClipboardFresh = true
                 launchClipboardTimeoutJob()
+            } else {
+                isClipboardFresh = false
             }
             evalAlwaysUiState()
         }
+    }
+
+    /**
+     * 同一条剪贴内容只在前 [MAX_CLIPBOARD_SUGGESTION_SHOWS] 次弹出键盘时占候选栏。
+     *
+     * 输入法每次被调起都会重新读一次剪贴板，不设上限的话每打一次字都要先看到一条
+     * 「粘贴上一条剪贴板」，看起来像输入法卡在剪贴板上。换了内容才重新计数。
+     */
+    private fun takeClipboardSuggestionSlot(text: String): Boolean {
+        if (text != lastClipboardText) {
+            lastClipboardText = text
+            clipboardSuggestionShows = 0
+        }
+        if (clipboardSuggestionShows >= MAX_CLIPBOARD_SUGGESTION_SHOWS) return false
+        clipboardSuggestionShows++
+        return true
     }
 
     private fun launchClipboardTimeoutJob() {

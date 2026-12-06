@@ -486,9 +486,9 @@ class AppPrefs(
         val clipboardSuggestion = switch(
             R.string.clipboard_suggestion,
             CLIPBOARD_SUGGESTION,
-            // 默认关：它会在每次弹出键盘时把候选栏换成「粘贴上一条剪贴板」的条，
-            // 打字的人会以为输入法卡住了。要用的人自己在剪贴板设置里打开。
-            false,
+            // 默认开，但只在该剪贴内容的前两次弹出键盘时出现（见 InputBarDelegate 的次数上限），
+            // 之后再弹出键盘不再抢占候选栏位置。
+            true,
         ) { clipboardListening.getValue() }
         val clipboardSuggestionTimeout = int(
             R.string.clipboard_suggestion_timeout,
