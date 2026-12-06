@@ -48,7 +48,7 @@ class ThemeScopeTest :
                 s.colors.candidateTextColor shouldBe 0x112233
             }
             Then("keys the scheme omits are inherited from the theme's default scheme") {
-                s.colors.backColor shouldBe 0xF2F3F5
+                s.colors.backColor shouldBe 0xF7F8FA
                 s.colors.textColor shouldBe 0x1A1A1A
             }
         }
@@ -61,7 +61,7 @@ class ThemeScopeTest :
             Then("the landscape value wins and the rest still resolves instead of throwing") {
                 s.colors.keyboardBackground shouldBe 0x00FF00
                 s.colors.textColor shouldBe 0x1A1A1A
-                s.colors.keyBackColor shouldBe 0x00000000
+                s.colors.keyBackColor shouldBe 0x40FFFFFF
             }
         }
         Given("a scope whose scheme switches from A to B") {

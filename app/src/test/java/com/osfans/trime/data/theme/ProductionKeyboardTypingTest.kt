@@ -144,12 +144,13 @@ class ProductionKeyboardTypingTest :
             val theme = ThemeTestSupport.decodeBuiltinTheme("trime.yaml")
             val default = theme.colorSchemes.first { it.id == "default" }
             default.colors["keyboard_back_color"] shouldBe "preview.gif"
-            // 键面必须完全透明（alpha = 0），键盘区域只留背景图本身，
-            // 不要那层圆角底框。字迹可读性靠 key_text_color 的深色字保证。
+            // 键面是 25% 白玻璃（alpha = 0x40）：背景图仍然透得出来，但字母有了承载层。
+            // 早期是 alpha = 0（完全透明、不要圆角底框），字母直接浮在插画上——
+            // 亮处勉强能读、暗处糊成一片，键位边界也完全看不见。
             val keyBack = default.colors["key_back_color"].orEmpty()
             keyBack.startsWith("0x") shouldBe true
             keyBack.length shouldBe 10
-            keyBack.substring(2, 4).toInt(16) shouldBe 0
+            keyBack.substring(2, 4).toInt(16) shouldBe 0x40
             File("src/main/assets/shared/backgrounds/mybg/preview.gif").isFile shouldBe true
         }
 
