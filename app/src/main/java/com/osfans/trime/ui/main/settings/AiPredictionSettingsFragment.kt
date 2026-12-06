@@ -16,11 +16,13 @@ import androidx.preference.SwitchPreference
 import com.osfans.trime.R
 import com.osfans.trime.ai.AiPredictionPrefs
 import com.osfans.trime.ai.AiUsageStats
+import com.osfans.trime.ai.AiWritingPrefs
 import com.osfans.trime.data.prefs.PreferenceDelegateFragment
 
 class AiPredictionSettingsFragment : PreferenceDelegateFragment(AiPredictionPrefs.defaultInstance()) {
     private companion object {
         const val STATS_KEY = "ai_prediction/stats"
+        const val PRIVACY_KEY = "ai_prediction/writing_privacy"
     }
 
     override fun onPreferenceUiCreated(screen: PreferenceScreen) {
@@ -55,6 +57,48 @@ class AiPredictionSettingsFragment : PreferenceDelegateFragment(AiPredictionPref
                     showStatsDialog()
                     true
                 }
+            },
+        )
+        addAiWritingPreferences(screen)
+    }
+
+    /**
+     * 润色 / 续写两个开关 + 隐私说明。
+     *
+     * 不走 delegate：delegate 的标题必须是 `@StringRes`，而本轮改动不许碰 res/values/strings.xml
+     * （地界之外），这里改用 [SwitchPreference] + Kotlin 字面量，读写的是同一份 SharedPreferences。
+     */
+    private fun addAiWritingPreferences(screen: PreferenceScreen) {
+        screen.addPreference(
+            SwitchPreference(requireContext()).apply {
+                key = AiWritingPrefs.POLISH_ENABLED
+                title = AiWritingPrefs.POLISH_TITLE
+                summary = AiWritingPrefs.POLISH_SUMMARY
+                isChecked = AiWritingPrefs.polishEnabled()
+                setOnPreferenceChangeListener { _, newValue ->
+                    AiWritingPrefs.setPolishEnabled(newValue as? Boolean ?: false)
+                    true
+                }
+            },
+        )
+        screen.addPreference(
+            SwitchPreference(requireContext()).apply {
+                key = AiWritingPrefs.CONTINUATION_ENABLED
+                title = AiWritingPrefs.CONTINUATION_TITLE
+                summary = AiWritingPrefs.CONTINUATION_SUMMARY
+                isChecked = AiWritingPrefs.continuationEnabled()
+                setOnPreferenceChangeListener { _, newValue ->
+                    AiWritingPrefs.setContinuationEnabled(newValue as? Boolean ?: false)
+                    true
+                }
+            },
+        )
+        screen.addPreference(
+            Preference(requireContext()).apply {
+                key = PRIVACY_KEY
+                title = AiWritingPrefs.PRIVACY_TITLE
+                summary = AiWritingPrefs.PRIVACY_SUMMARY
+                isSelectable = false
             },
         )
     }
@@ -104,7 +148,19 @@ class AiPredictionSettingsFragment : PreferenceDelegateFragment(AiPredictionPref
 
     // 本页不在 AppPrefs.providers 里，收不到全局 SharedPreferences 变更回调，手动刷新一次联动状态。
     private fun refreshUiState() {
-        view?.post { evaluateVisibility() }
+        view?.post {
+            evaluateVisibility()
+            syncAiWritingSwitches()
+        }
+    }
+
+    /** 两个子开关跟随 AI 总开关：总开关关着时置灰（值保留，重新打开即恢复）。 */
+    private fun syncAiWritingSwitches() {
+        val screen = preferenceScreen ?: return
+        val masterEnabled = AiPredictionPrefs.defaultInstance().enabled.getValue()
+        listOf(AiWritingPrefs.POLISH_ENABLED, AiWritingPrefs.CONTINUATION_ENABLED).forEach { key ->
+            screen.findPreference<SwitchPreference>(key)?.isEnabled = masterEnabled
+        }
     }
 
     /**
