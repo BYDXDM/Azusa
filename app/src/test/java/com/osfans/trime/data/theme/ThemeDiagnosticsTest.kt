@@ -387,6 +387,12 @@ class ThemeDiagnosticsTest :
                     "INFO UNKNOWN_TOP_LEVEL_KEY /height",
                     "INFO UNKNOWN_TOP_LEVEL_KEY /round_corner",
                     "INFO UNKNOWN_TOP_LEVEL_KEY /colors",
+                    // preset_keys 里 select 指向不存在键盘的 4 条（实测：这三个 bq 盘
+                    // 与 move 盘在 preset_keyboards 中确实没有定义）。
+                    "WARNING MISSING_PRESET_SELECT_TARGET preset_keys/Keyboard_move/select",
+                    "WARNING MISSING_PRESET_SELECT_TARGET preset_keys/Keyboard_bqrw7/select",
+                    "WARNING MISSING_PRESET_SELECT_TARGET preset_keys/Keyboard_bqrw8/select",
+                    "WARNING MISSING_PRESET_SELECT_TARGET preset_keys/Keyboard_bqfh4/select",
                 )
 
             fun lintBuiltin(file: String): List<ThemeDiagnostics.Finding> {

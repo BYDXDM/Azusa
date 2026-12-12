@@ -60,7 +60,8 @@ class KeyAction(
                 "click" -> true
 
                 // 点击锁定
-                "ascii_long" -> !rime.run { statusCached }.isAsciiMode
+                // 取不到 Rime 时按中文模式处理，即点击锁定。
+                "ascii_long" -> !(rime?.run { statusCached }?.isAsciiMode ?: false)
 
                 // 英文长按锁定，中文点击锁定
                 else -> false
@@ -86,15 +87,16 @@ class KeyAction(
         AppPrefs.defaultInstance().keyboard.hookShiftSymbol
     }
 
-    private val rime get() = RimeDaemon.getFirstConnectionOrNull()!!
+    // 同 [Key]：Rime 重启窗口内取不到连接，此时按「中文模式」的静态值兜底。
+    private val rime get() = RimeDaemon.getFirstConnectionOrNull()
 
     // 获取空格键的schemaName，处理初始化时可能为空的情况
-    private fun getSpaceKeySchemaName(): String = rime.run {
+    private fun getSpaceKeySchemaName(): String = rime?.run {
         statusCached.schemaName.ifEmpty {
             // 如果schemaName为空，尝试使用schemaId作为显示名称
             schemaCached.schemaId.takeIf { it.isNotEmpty() && it != ".default" } ?: ""
         }
-    }
+    } ?: ""
 
     /**
      * Fills in the display label of a key that declared none, deriving it
@@ -123,8 +125,9 @@ class KeyAction(
         str: String,
         keyboard: Keyboard,
     ): String {
-        val status = rime.run { statusCached }
-        return if (str.length == 1 && (keyboard.isShifted || (!status.isAsciiMode && keyboard.isLabelUppercase))) {
+        // 取不到 Rime 时按中文模式处理，与键盘未连接时的其它标签一致。
+        val asciiMode = rime?.run { statusCached }?.isAsciiMode ?: false
+        return if (str.length == 1 && (keyboard.isShifted || (!asciiMode && keyboard.isLabelUppercase))) {
             str.uppercase()
         } else {
             str
@@ -134,11 +137,11 @@ class KeyAction(
     fun getLabel(keyboard: Keyboard): String {
         ensureLabels()
         if (states.isNotEmpty() && toggle.isNotEmpty()) {
-            return states[if (rime.run { getRuntimeOption(toggle) }) 1 else 0]
+            return states[if (rime?.run { getRuntimeOption(toggle) } ?: false) 1 else 0]
         }
         if (keyboard.isOnlyShiftOn) {
-            val asciiMode = rime.run { statusCached }.isAsciiMode
-            val composing = rime.run { statusCached }.isComposing
+            val asciiMode = rime?.run { statusCached }?.isAsciiMode ?: false
+            val composing = rime?.run { statusCached }?.isComposing ?: false
             if (!hookShiftNum && !composing && code in KeyEvent.KEYCODE_0..KeyEvent.KEYCODE_9) {
                 return adjustCase(shiftLabel, keyboard)
             }
@@ -164,7 +167,7 @@ class KeyAction(
         return if (text.isNotEmpty()) {
             adjustCase(text, keyboard)
         } else if (keyboard.isShifted && code in KeyEvent.KEYCODE_A..KeyEvent.KEYCODE_Z && modifier == 0) {
-            if (rime.run { statusCached.isAsciiMode }) "" else adjustCase(label, keyboard)
+            if (rime?.run { statusCached.isAsciiMode } ?: false) "" else adjustCase(label, keyboard)
         } else {
             text
         }

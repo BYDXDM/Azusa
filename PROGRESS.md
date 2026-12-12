@@ -444,3 +444,98 @@ BUILD SUCCESSFUL in 49s；test-results files=51 tests=539 failures=0 errors=0 sk
 BUILD SUCCESSFUL in 2m 57s；test-results files=51 tests=539 failures=0 errors=0 skipped=0；
 APK `trime-arm64-v8a-release.apk` 22,332,523 B（SHA256 4CD59C21…94E95）。
 真机仍未复现：设备不在线，模拟器驱动不了本应用（见第 6 节）。
+
+---
+
+# PROGRESS — Rime 未就绪不崩 + 主题 select 悬空检查（分支 develop @ 88ebc086）
+
+## 理解的目标 / 顺序 / 最大风险
+- 目标：①Rime 未就绪或重启窗口内构建/绘制键位不再 NPE；②候选栏高度在 AppPrefs 取不到实例时退回主题值；③主题里 `preset_keys.*.select` 指向不存在键盘时由 lint 报出。
+- 顺序：任务 0 基线 → 任务 1（Key.kt:27 / KeyAction.kt:89 两处 `getFirstConnectionOrNull()!!`）→ 任务 2（effectiveCandidateViewHeight）→ 任务 3（独立 lint 函数 + 独立 Finding 代码 + 新测试 + 反向验证）→ 全量复跑。
+- 让步顺序：不崩溃 > 报得准 > 改得少。
+- 最大风险：把 `!!` 换成空安全后若回落值不合理，键面会变成空白键而不是崩溃；用现有 KeyActionTest / ProductionKeyboardTypingTest / ThemeGoldenTest 兜底。
+- 已知冲突：ThemeDiagnosticsTest 用「精确列表」钉死了 tongwenfeng.trime.yaml 的 Finding（见 BLOCKED.md #1）。
+
+## 任务 0 基线（2026-12-12 实测）
+- `.\gradlew.bat --no-daemon --console=plain :app:testDebugUnitTest` → **BUILD SUCCESSFUL in 1m 22s**；
+  `app/build/test-results/testDebugUnitTest/*.xml` 汇总 **files=51 tests=484 failures=0 errors=0 skipped=0**。基线 = 484 用例 / 0 跳过。
+- `.\gradlew.bat --no-daemon --console=plain :app:assembleDebug` → **BUILD SUCCESSFUL in 4m 22s**（本次只构建 arm64-v8a，无 v7a 的 fseeko 问题）。
+- 构建未污染工作树：`git status --porcelain` 仅剩开工前就有的 ` M app/src/main/jni/librime-lua-deps`，`assets/shared` 零改动。
+- 代码核实（与任务书有出入处）：`Key(this, theme, textKey)` 构造本身不碰 rime（init 只走 `keyActions` 与 `setModifierKey`）；
+  真正触发 NPE 的是**绘制/状态查询**：`Key.getLabel()`（Key.kt:305）、`Key.checkKeyAction()`（Key.kt:283，被 `sendBindings`/`getAction` 调用）、
+  `KeyAction.getLabel/getText/adjustCase/isShiftLock/getSpaceKeySchemaName`。刷新键盘时会走到这些点，故两处 `!!` 都要修。
+
+## 改动 1：Rime 未就绪不崩（Key.kt + KeyAction.kt）
+
+两处 `private val rime get() = RimeDaemon.getFirstConnectionOrNull()!!` 去掉 `!!`，所有使用点做空安全回落。
+回落语义一律取「Rime 在、但处于中文非组合态」时的值 —— 这是主题作者默认预期的那一态，键面不会空白：
+
+| 使用点 | 原来（Rime 为空时） | 现在 |
+|---|---|---|
+| `Key.checkKeyAction()` (Key.kt:283) | NPE | 返回 null → 退回 `click` 普通点击行为 |
+| `Key.getLabel()` (Key.kt:305) | NPE | 按「非 ASCII 模式」→ 显示主题 `label` |
+| `KeyAction.isShiftLock` `"ascii_long"` | NPE | 中文模式语义（点击锁定） |
+| `KeyAction.getSpaceKeySchemaName()` | NPE | `""`（没有方案就没有名字，下一次重绘自愈） |
+| `KeyAction.adjustCase` | NPE | 按中文模式判断大小写 |
+| `KeyAction.getLabel` 的 states/toggle 与 ascii/composing | NPE | `false` |
+| `KeyAction.getText` | NPE | 非 ascii → 走 `adjustCase(label)` |
+
+关键性质：标签是**每次重绘现算**的（`getLabel()` 无缓存），所以 Rime 恢复连接后下一次重绘自动回到真实状态，不需要额外的刷新钩子。
+
+## 改动 2：偏好未初始化不崩（GeneralStyleGeometry.kt）
+
+`effectiveCandidateViewHeight` 用 `runCatching { AppPrefs.defaultInstance()... }.getOrNull() ?: 0` 取值，
+再交给 `resolveUserOverride(override, candidateViewHeight)`。回落值取 0 的原因：
+`resolveUserOverride` 是 `if (override > 0) unit(override) else themed`（UserOverride.kt:23），
+0 正好等价于「跟随主题」，即直接返回 `candidateViewHeight` 字段自身 —— 与字段默认一致，测量不会漂。
+
+## 改动 3：`preset_keys.*.select` 悬空检查（ThemeDiagnostics.kt）
+
+- 新增独立 Finding 代码 `MISSING_PRESET_SELECT_TARGET`（严重级别 WARNING，与 `MISSING_KEYBOARD_REFERENCE` 一致）。
+- 新增独立函数 `lintPresetSelectTargets`，`lintKeyboardReferences` 一行未动。
+- 判据比任务书给的多两层（都是为了「报得准」，任务书自己的优先级排第二）：
+  1. 显式别名白名单 `SELECT_ALIASES = {.default,.prior,.next,.last,.last_lock,.ascii}`，与
+     `KeyboardPage.resolveBaseKeyboard`（KeyboardPage.kt:434）实际支持的集合一一对应。
+     照抄任务书判据会把 trime.yaml 的 `.default` 误报成断链；但只放行「点开头」又会漏掉 `.nxet` 这种拼错的别名，
+     所以用白名单而不是前缀。
+  2. `KeyCode.parse(preset.send).first == KeyEvent.KEYCODE_EISU` 门控。`select` 只有在 send 解析成 EISU 时
+     才被当作键盘名（CommonKeyboardActionListener.kt:219 → `switchKeyboard(action.select)`）；
+     `LANGUAGE_SWITCH` 的 select 是输入法切换方向（:350），不是键盘引用，不加门控会误报。
+- 实测 tongwenfeng.trime.yaml 恰好 4 条：`Keyboard_move`→move、`Keyboard_bqrw7`→bqrw7、
+  `Keyboard_bqrw8`→bqrw8、`Keyboard_bqfh4`→bqfh4；trime.yaml 新增 0 条。
+
+## 验收（全部实测输出）
+
+- 基线（改动 stash 掉、清空 test-results 后重跑）：`files=51 tests=539 failures=0 skipped=0`
+- 改后（同样口径）：`files=52 tests=547 failures=0 skipped=0` → 差 +8 正是新增的 `PresetSelectLintTest` 8 例，无既有用例丢失。
+- `.\gradlew.bat --no-daemon --console=plain :app:testDebugUnitTest :app:assembleDebug` → **BUILD SUCCESSFUL in 48s**，
+  产出 4 个 ABI 的 debug APK。
+- 反向验证（红→绿，任务 3 要求）：
+  1. 把 trime.yaml 里 `Keyboard_symbols` 的 `select: symbols` 临时改成 `select: no_such_board`；
+  2. 跑 `--tests ...PresetSelectLintTest` → **BUILD FAILED**，`Then: trime.yaml has none FAILED`，断言原文：
+     `expected:<> but was:<[Finding(severity=WARNING, code=MISSING_PRESET_SELECT_TARGET, message=preset 'Keyboard_symbols' selects missing keyboard 'no_such_board' via 'select', path=preset_keys/Keyboard_symbols/select)]>`
+     —— 多报的正是那一条；
+  3. `git checkout -- app/src/main/assets/shared/trime.yaml` 还原（`git status` 里该文件消失）；
+  4. 再跑 → **BUILD SUCCESSFUL in 39s**，回到全绿。
+- ⚠ 计数踩坑（记下来免得下次再错）：用 PowerShell `[xml](Get-Content file)` 读 test-results 的 XML 时，
+  PS 5.1 按 ANSI 解码 UTF-8 中文用例名 → 解析失败 → `$x` 沿用**上一个文件**的值，逐类统计会整体串味
+  （曾据此误判 `ProductionKeyboardTypingTest` 从 11 例掉到 6 例）。正确写法：
+  `[xml]([System.IO.File]::ReadAllText($p, [System.Text.Encoding]::UTF8))`。
+
+## 独立复核（只读子代理，2026-12-12）
+
+派了一个只读子代理按 a/b/c/d 四点复核。结论 a（Rime 可用时语义）、b（`checkKeyAction` 返回 null 后的 `!!`）、
+d（Finding 顺序）均未发现缺陷；c 指出第一版判据 `target.startsWith(".")` 会**多放行**任意点开头的值
+（`.nxet` 这类拼错不会报），并指出 `LANGUAGE_SWITCH` 场景下 `select` 不是键盘名会误报。
+两条都已改（显式别名白名单 + EISU 门控），并各补了一条测试用例，见上「改动 3」。
+复核另外确认：全仓库已无 `getFirstConnectionOrNull()!!`；`keyAction!!` 等四处 `!!` 的 NPE 风险
+在「键没有 click 且 label 为空」时本来就有，与本次改动无关。
+
+## 未覆盖 / 已知风险
+
+- `Key` / `Keyboard` 没有 JVM 单测构造路径（要 Android graphics 与 `ColorManager`），
+  所以改动 1 在 `Key.kt` 的部分只有编译期保证 + 静态推理，运行时验证要靠真机（见 BLOCKED.md #5）。
+  `KeyAction` 侧有 `KeyActionTest`（16 例）覆盖构造与解析，但 `getLabel/getText` 需要 `Keyboard` 实例，同样没被单测覆盖。
+- `spotlessCheck` 在 HEAD 上已经红（3 个本次零改动的文件），不是本次引入，见 BLOCKED.md #4。
+- 任务 3 与「冻结测试」的冲突与处置见 BLOCKED.md #1。
+

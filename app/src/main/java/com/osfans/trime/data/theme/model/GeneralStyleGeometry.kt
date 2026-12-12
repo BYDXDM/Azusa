@@ -17,11 +17,15 @@ import com.osfans.trime.data.prefs.resolveUserOverride
  * 解码（`ThemeTestSupport.decodeBuiltinTheme`），那里没有 [AppPrefs]。
  */
 internal val GeneralStyle.effectiveCandidateViewHeight: Int
-    get() =
-        resolveUserOverride(
-            AppPrefs.defaultInstance().keyboard.candidateBarHeightOverride.getValue(),
-            candidateViewHeight,
-        )
+    get() {
+        // 偏好还没初始化（或正在被回收）时取不到实例，此时退回主题值 ——
+        // 正是 override 为 0（滑块最左端「跟随主题」）时的结果，测量不会漂。
+        val override =
+            runCatching {
+                AppPrefs.defaultInstance().keyboard.candidateBarHeightOverride.getValue()
+            }.getOrNull() ?: 0
+        return resolveUserOverride(override, candidateViewHeight)
+    }
 
 /**
  * 候选栏整体高度 = 候选区 + 注释区，是工具栏、页签按钮等控件用来对齐的基准。

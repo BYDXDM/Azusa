@@ -6,6 +6,7 @@
 
 package com.osfans.trime.data.theme
 
+import android.view.KeyEvent
 import com.charleskorn.kaml.YamlMap
 import com.osfans.trime.data.theme.model.GeneralStyle
 import com.osfans.trime.data.theme.model.PresetKey
@@ -45,6 +46,7 @@ object ThemeDiagnostics {
         BROKEN_FALLBACK_TARGET,
         UNRESOLVABLE_PRESET_SEND,
         MISSING_KEYBOARD_REFERENCE,
+        MISSING_PRESET_SELECT_TARGET,
         CYCLIC_KEYBOARD_REFERENCE,
     }
 
@@ -85,6 +87,7 @@ object ThemeDiagnostics {
         lintConfigVersion(node)
         lintColorSchemes(theme, parseColor)
         lintPresetSends(theme)
+        lintPresetSelectTargets(theme)
         lintKeyboardReferences(theme)
     }
 
@@ -366,6 +369,39 @@ object ThemeDiagnostics {
                     Code.UNRESOLVABLE_PRESET_SEND,
                     message,
                     "preset_keys/${message.substringAfter('\'').substringBefore('\'')}",
+                ),
+            )
+        }
+    }
+
+    /**
+     * The aliases `KeyboardPage.resolveBaseKeyboard` resolves itself; any other
+     * dot-prefixed value reaches no keyboard either, so it is reported like a
+     * misspelled name.
+     */
+    private val SELECT_ALIASES = setOf(".default", ".prior", ".next", ".last", ".last_lock", ".ascii")
+
+    /**
+     * A `preset_keys` entry whose `select` names a keyboard no `preset_keyboards`
+     * defines switches to nothing: the runtime looks the name up among the loaded
+     * keyboards and stays on the current one.
+     *
+     * `select` is only a keyboard reference when the preset's `send` resolves to
+     * `KEYCODE_EISU` — that is the branch that calls `switchKeyboard`; a
+     * `LANGUAGE_SWITCH` preset reads `select` as an IME direction instead.
+     */
+    private fun MutableList<Finding>.lintPresetSelectTargets(theme: Theme) {
+        val keyboards = theme.presetKeyboards
+        theme.presetKeys.forEach { (name, preset) ->
+            val target = preset.select
+            if (target.isEmpty() || target in keyboards || target in SELECT_ALIASES) return@forEach
+            if (KeyCode.parse(preset.send).first != KeyEvent.KEYCODE_EISU) return@forEach
+            add(
+                Finding(
+                    Severity.WARNING,
+                    Code.MISSING_PRESET_SELECT_TARGET,
+                    "preset '$name' selects missing keyboard '$target' via 'select'",
+                    "preset_keys/$name/select",
                 ),
             )
         }

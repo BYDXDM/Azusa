@@ -24,7 +24,9 @@ class Key(
     private val theme: Theme,
     private val keyDef: TextKeyboard.TextKey? = null,
 ) {
-    private val rime get() = RimeDaemon.getFirstConnectionOrNull()!!
+    // Rime 可能尚未就绪或正在重启，此时取不到连接；按键仍要能构建、能画出来，
+    // 所以这里不强制非空，由各调用点退回到主题里的静态值。
+    private val rime get() = RimeDaemon.getFirstConnectionOrNull()
 
     var index: Int = -1
 
@@ -280,7 +282,9 @@ class Key(
     fun getAction(behavior: KeyBehavior): KeyAction? = keyActions[behavior]?.takeIf { behavior != KeyBehavior.CLICK } ?: checkKeyAction(sendBindings) ?: click
 
     private fun checkKeyAction(): KeyAction? {
-        val rime = rime
+        // 没有 Rime 就没有 ascii/paging/menu/composing 状态可依，
+        // 按键退回它自己的普通点击行为（见 [keyAction]）。
+        val rime = rime ?: return null
         val asciiMode = rime.run { statusCached }.isAsciiMode
         val paging = rime.run { paging }
         val hasMenu = rime.run { hasMenu }
@@ -298,13 +302,18 @@ class Key(
 
     fun getCode(behavior: KeyBehavior): Int = getAction(behavior)!!.code
 
-    fun getLabel(): String = when {
-        label.isNotEmpty() &&
-            keyAction == click &&
-            !keyActions.containsKey(KeyBehavior.ASCII) &&
-            !rime.run { statusCached }.let { it.isAsciiMode || it.isAsciiPunct } -> label
+    fun getLabel(): String {
+        // Rime 未就绪时按「非 ASCII 模式」处理：键面显示主题里的标签，
+        // 而不是让一次取连接失败把整个键盘刷新打断。
+        val status = rime?.run { statusCached }
+        return when {
+            label.isNotEmpty() &&
+                keyAction == click &&
+                !keyActions.containsKey(KeyBehavior.ASCII) &&
+                !(status?.let { it.isAsciiMode || it.isAsciiPunct } ?: false) -> label
 
-        else -> keyAction!!.getLabel(parent) // 中文狀態顯示標籤
+            else -> keyAction!!.getLabel(parent) // 中文狀態顯示標籤
+        }
     }
 
     fun getPreviewText(behavior: KeyBehavior): String = when (behavior) {
