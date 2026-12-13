@@ -156,6 +156,17 @@ rime_link_plugin("librime-lua/thirdparty" "librime-lua-deps" "lua5.4/lua.h")
 option(BUILD_TEST "Build librime tests" OFF)
 option(BUILD_STATIC "Build librime statically" ON)
 add_subdirectory(librime)
+
+# 插件的命令行工具（octagram 的 build_grammar、predict 的 build_predict）是给
+# 宿主机用的，交叉编译成 Android 可执行文件既不能在构建机上跑、也不会打包进
+# APK。NDK 30 下它们链接时还会误选宿主 x86_64 的 libunwind.so 直接失败，
+# 与 opencc 的 data/tools 同样排除出默认构建。
+foreach(_rime_tool build_grammar build_predict)
+  if(TARGET ${_rime_tool})
+    set_target_properties(${_rime_tool} PROPERTIES EXCLUDE_FROM_ALL TRUE)
+  endif()
+endforeach()
+unset(_rime_tool)
 target_compile_options(
   rime-static PRIVATE "-Wno-error=deprecated-declarations")
 # 用 target_compile_options 而非 link 一个 INTERFACE 库：本地固定的 librime/插件用的是
