@@ -53,6 +53,7 @@ style-apply: spotlessApply clang-format
 
 patch-apply:
 	-git apply --directory=$(jniDir)/librime-lua-deps patches/lua.patch
+	-git apply --directory=$(jniDir)/librime/deps/opencc patches/opencc-cstdint.patch
 
 debug: patch-apply
 	$(GRADLEW) :app:assembleDebug

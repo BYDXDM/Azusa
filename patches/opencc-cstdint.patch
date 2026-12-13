@@ -1,0 +1,12 @@
+diff --git a/src/SerializedValues.hpp b/src/SerializedValues.hpp
+--- a/src/SerializedValues.hpp
++++ b/src/SerializedValues.hpp
+@@ -18,6 +18,8 @@
+ 
+ #pragma once
+ 
++#include <cstdint>
++
+ #include "Common.hpp"
+ #include "SerializableDict.hpp"
+ 
