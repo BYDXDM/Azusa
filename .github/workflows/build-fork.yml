@@ -239,7 +239,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v0.1.${{ github.run_number }}
-          name: myime v0.1.${{ github.run_number }}
+          name: Azusa v0.1.${{ github.run_number }}
           body: |
             自动化构建产物（GitHub Actions）。基于 Trime develop 分支二次开发。
 
