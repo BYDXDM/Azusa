@@ -48,7 +48,13 @@ endif()
 if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/librime/deps/glog/CMakeLists.txt")
   option(WITH_GFLAGS "Use gflags" OFF)
   option(WITH_GTEST "Use googletest" OFF)
-  option(WITH_UNWIND "Enable libunwind support" OFF)
+  # 必须是 CACHE STRING 且取值为 glog 认的三态字符串之一：glog 自己用
+  # `set(WITH_UNWIND libunwind CACHE STRING ...)`，类型不同时 CMake 不会沿用已有的
+  # BOOL 缓存项，而是直接覆盖成默认的 libunwind。交叉编译时 find_library 会命中
+  # 宿主机工具链目录里的 libunwind.so（x86_64），静态库 glog 把它带进链接行后
+  # aarch64 链接直接报 "incompatible with aarch64linux"。置 none 走
+  # CMAKE_DISABLE_FIND_PACKAGE_Unwind，glog 不再链接 unwind::unwind。
+  set(WITH_UNWIND none CACHE STRING "unwind driver" FORCE)
   add_subdirectory(librime/deps/glog)
   target_compile_options(glog_internal PRIVATE "-ffile-prefix-map=${CMAKE_CURRENT_SOURCE_DIR}=.")
   set(Glog_INCLUDE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/librime/deps/glog/src")
