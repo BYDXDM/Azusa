@@ -24,14 +24,14 @@ import com.osfans.trime.ime.broadcast.InputBroadcastReceiver
 import com.osfans.trime.ime.candidates.AiCandidateMenus
 import com.osfans.trime.ime.candidates.unrolled.decoration.FlexboxVerticalDecoration
 import com.osfans.trime.ime.core.InputView
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import org.kodein.di.DI
 import org.kodein.di.DIAware
 import org.kodein.di.instance
 import splitties.dimensions.dp
 import splitties.views.dsl.recyclerview.recyclerView
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 import kotlin.math.max
 
 class CompactCandidateDelegate(override val di: DI) :
@@ -282,8 +282,9 @@ class CompactCandidateDelegate(override val di: DI) :
         }
     }
 
-    /** 最后一次候选快照。黑名单改动后要拿它重新过一遍过滤，不必等下一次按键。 */
-    /** 黑名单变动后重刷候选栏。 */
+    /**
+     * 黑名单变动后重刷候选栏：拿最后一次候选快照重新过一遍过滤，不必等下一次按键。
+     */
     fun refreshCandidates() {
         latestBulk?.let { onCandidateListUpdate(it) }
     }

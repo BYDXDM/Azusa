@@ -96,6 +96,16 @@ internal fun layoutNameForAlphabet(
     return "default".takeIf(presetKeyboardIds::contains) ?: ""
 }
 
+/** 反查：哪个键盘把 [id] 当成自己的 `ascii_keyboard`。空 id 不可反查——空值能与任意未声明的键盘互配。 */
+private fun reverseAscii(
+    asciiKeyboardOf: Map<String, String>,
+    id: String,
+): String? = if (id.isBlank()) {
+    null
+} else {
+    asciiKeyboardOf.entries.firstOrNull { it.value == id }?.key
+}
+
 /**
  * Picks the keyboard to show after Rime's `ascii_mode` changed.
  *
@@ -120,17 +130,6 @@ internal fun layoutNameForAlphabet(
  *   (empty string when the keyboard declares none)
  * @return the keyboard id to switch to, or `null` when nothing should change
  */
-/** 反查：哪个键盘把 [id] 当成自己的 `ascii_keyboard`。空 id 不可反查——空值能与任意未声明的键盘互配。 */
-private fun reverseAscii(
-    asciiKeyboardOf: Map<String, String>,
-    id: String,
-): String? =
-    if (id.isBlank()) {
-        null
-    } else {
-        asciiKeyboardOf.entries.firstOrNull { it.value == id }?.key
-    }
-
 internal fun resolveKeyboardForAsciiMode(
     asciiMode: Boolean,
     currentKeyboardId: String,
