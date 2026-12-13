@@ -538,23 +538,42 @@ open class TrimeInputMethodService : LifecycleInputMethodService() {
                             }
                         }
                     } else {
+                        // 硬件/实体按键路径（isVirtual = false，见 forwardKeyEvent）。
+                        // 软键盘走 isVirtual = true 的分支，两者必须给出一致的上屏行为，
+                        // 否则同一个字母在「点键盘」和「串流里敲键盘」下表现不同。
+                        // Rime 没处理的可打印 ASCII 键同样改走 commitText：串流应用
+                        // （UU 远程等）的 InputConnection 拒收真实按键事件，中文候选能发、
+                        // 数字和英文却被吞掉，而 commitText 与中文走同一条通道。
+                        val asciiChar = AsciiKeyCommit.charOrNull(
+                            value = it.value.value,
+                            ctrl = it.modifiers.ctrl,
+                            alt = it.modifiers.alt,
+                            meta = it.modifiers.meta,
+                        )
                         val keyCode = it.value.keyCode
-                        if (keyCode != KeyEvent.KEYCODE_UNKNOWN) {
-                            // recognized keyCode
-                            val eventTime = SystemClock.uptimeMillis()
-                            if (it.modifiers.release) {
-                                sendUpKeyEvent(eventTime, keyCode, it.modifiers.metaState)
-                            } else {
-                                sendDownKeyEvent(eventTime, keyCode, it.modifiers.metaState)
+                        when {
+                            asciiChar != null -> {
+                                // 只在上屏时提交一次；release 事件不再重复插入。
+                                if (!it.modifiers.release) commitText(asciiChar.toString())
                             }
-                        } else {
-                            if (!it.modifiers.release && it.value.value > 0) {
+
+                            keyCode != KeyEvent.KEYCODE_UNKNOWN -> {
+                                // recognized keyCode
+                                val eventTime = SystemClock.uptimeMillis()
+                                if (it.modifiers.release) {
+                                    sendUpKeyEvent(eventTime, keyCode, it.modifiers.metaState)
+                                } else {
+                                    sendDownKeyEvent(eventTime, keyCode, it.modifiers.metaState)
+                                }
+                            }
+
+                            !it.modifiers.release && it.value.value > 0 -> {
                                 runCatching {
                                     commitText(Character.toString(it.value.value))
                                 }.getOrElse { t -> Timber.w(t, "Unhandled Rime KeyEvent: $it") }
-                            } else {
-                                Timber.w("Unhandled Rime KeyEvent: $it")
                             }
+
+                            else -> Timber.w("Unhandled Rime KeyEvent: $it")
                         }
                     }
                 }

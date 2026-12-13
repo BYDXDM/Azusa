@@ -26,4 +26,12 @@ class AsciiKeyCommitTest :
             AsciiKeyCommit.charOrNull('中'.code, ctrl = false, alt = false, meta = false) shouldBe null
             AsciiKeyCommit.charOrNull(-1, ctrl = false, alt = false, meta = false) shouldBe null
         }
+
+        "upper and lower case are both committed as typed" {
+            // 硬件按键路径由 KeyValue.fromKeyEvent 取 event.unicodeChar，大小写已在值里，
+            // 判定只看是不是可打印 ASCII，不再按 Shift 改写。
+            AsciiKeyCommit.charOrNull('a'.code, ctrl = false, alt = false, meta = false) shouldBe 'a'
+            AsciiKeyCommit.charOrNull('A'.code, ctrl = false, alt = false, meta = false) shouldBe 'A'
+            AsciiKeyCommit.charOrNull('0'.code, ctrl = false, alt = false, meta = false) shouldBe '0'
+        }
     })
