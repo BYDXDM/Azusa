@@ -457,16 +457,22 @@ open class TrimeInputMethodService : LifecycleInputMethodService() {
 
                             else -> {
                                 val keyCode = it.value.keyCode
-                                // 数字键 0-9：Rime 不处理说明当前没有候选可选（有候选时
-                                // selector 会消费数字键选词，根本走不到这里）。此时若把
-                                // KEYCODE_n 原样转发给目标 app，部分应用会整个吞掉
-                                // （MuMu 桌面搜索框实测），表现为按数字既不上屏也没反应。
-                                // 直接 commitText 更可靠，并顺带进入字数统计与英文缓冲。
-                                val digit = it.value.value
-                                val plainDigit = digit in '0'.code..'9'.code &&
-                                    !it.modifiers.alt && !it.modifiers.ctrl && !it.modifiers.meta
-                                if (plainDigit) {
-                                    commitText(digit.toChar().toString())
+                                // ASCII 可打印键（数字/字母/标点/空格）：Rime 不处理说明
+                                // 当前没有候选可选（有候选时 selector 会消费数字键选词，
+                                // 根本走不到这里），英文模式下 librime 也不处理字母键。
+                                // 此时若把 KEYCODE_x 原样转发给目标 app，部分应用会整个
+                                // 吞掉（MuMu 桌面搜索框实测数字键；UU 远程等串流应用拒收
+                                // 真实按键事件，中文候选能发、数字英文打不进去）。
+                                // 直接 commitText 走与中文相同的上屏通道更可靠，并顺带
+                                // 进入字数统计与英文缓冲。判定逻辑见 AsciiKeyCommit。
+                                val asciiChar = AsciiKeyCommit.charOrNull(
+                                    value = it.value.value,
+                                    ctrl = it.modifiers.ctrl,
+                                    alt = it.modifiers.alt,
+                                    meta = it.modifiers.meta,
+                                )
+                                if (asciiChar != null) {
+                                    commitText(asciiChar.toString())
                                 } else if (keyCode != KeyEvent.KEYCODE_UNKNOWN) {
                                     // recognized keyCode
                                     // 无修饰键的退格在远程桌面/串流类应用里会静默失效：它们的
