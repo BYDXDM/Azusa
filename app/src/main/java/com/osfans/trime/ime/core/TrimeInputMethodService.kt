@@ -27,9 +27,9 @@ import android.view.WindowManager
 import android.view.inputmethod.CursorAnchorInfo
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.ExtractedTextRequest
-import android.view.inputmethod.InputConnection
 import android.view.inputmethod.InlineSuggestionsRequest
 import android.view.inputmethod.InlineSuggestionsResponse
+import android.view.inputmethod.InputConnection
 import android.widget.FrameLayout
 import androidx.annotation.Keep
 import androidx.annotation.RequiresApi
@@ -167,13 +167,12 @@ open class TrimeInputMethodService : LifecycleInputMethodService() {
      */
     private var voiceInputController: VoiceInputController? = null
 
-    private fun voiceController(): VoiceInputController =
-        voiceInputController ?: VoiceInputController(
-            context = this,
-            // 识别结果走 commitText：不新起界面、不抢焦点，原地插进当前输入框
-            onText = { text -> commitText(text) },
-            onHint = { message -> showVoiceHint(message) },
-        ).also { voiceInputController = it }
+    private fun voiceController(): VoiceInputController = voiceInputController ?: VoiceInputController(
+        context = this,
+        // 识别结果走 commitText：不新起界面、不抢焦点，原地插进当前输入框
+        onText = { text -> commitText(text) },
+        onHint = { message -> showVoiceHint(message) },
+    ).also { voiceInputController = it }
 
     /** 语音键按下：开始收音，并按结果给出可见提示。 */
     fun startVoiceInput() {
@@ -185,8 +184,11 @@ open class TrimeInputMethodService : LifecycleInputMethodService() {
         }
         when (controller.start()) {
             VoiceStartResult.Started -> Unit
+
             VoiceStartResult.NoPermission -> promptVoicePermission()
+
             VoiceStartResult.Unavailable -> showVoiceHint("当前系统没有可用的语音识别引擎")
+
             // 上一轮还没收完：静默忽略，免得每按一下都弹一次提示
             VoiceStartResult.Busy -> Unit
         }
@@ -1321,9 +1323,8 @@ open class TrimeInputMethodService : LifecycleInputMethodService() {
      * 用于判断一次按键是否真的产生了效果：远程桌面/串流类应用的 InputConnection
      * 会收下按键事件并返回 true，却不做任何修改，只看返回值无法区分。
      */
-    private fun cursorPosition(ic: InputConnection?): Int =
-        runCatching { ic?.getExtractedText(ExtractedTextRequest(), 0)?.selectionStart ?: -1 }
-            .getOrDefault(-1)
+    private fun cursorPosition(ic: InputConnection?): Int = runCatching { ic?.getExtractedText(ExtractedTextRequest(), 0)?.selectionStart ?: -1 }
+        .getOrDefault(-1)
 
     private fun sendDownKeyEvent(
         eventTime: Long,

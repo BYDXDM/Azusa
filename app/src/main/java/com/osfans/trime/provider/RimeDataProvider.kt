@@ -108,7 +108,6 @@ class RimeDataProvider : DocumentsProvider() {
             val parentPath = base.parent ?: return null
             return base to "$parentPath${File.separator}"
         }
-
     }
 
     private var baseDir: File? = null

@@ -27,14 +27,12 @@ object VoicePermission {
     private const val PREFS_NAME = "voice_input"
     private const val KEY_PROMPTED = "record_audio_prompted"
 
-    fun isGranted(context: Context): Boolean =
-        ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
-            PackageManager.PERMISSION_GRANTED
+    fun isGranted(context: Context): Boolean = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
+        PackageManager.PERMISSION_GRANTED
 
     /** 是否已经提示过用户去开权限 */
-    fun wasPrompted(context: Context): Boolean =
-        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            .getBoolean(KEY_PROMPTED, false)
+    fun wasPrompted(context: Context): Boolean = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        .getBoolean(KEY_PROMPTED, false)
 
     fun markPrompted(context: Context) {
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)

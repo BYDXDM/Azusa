@@ -76,8 +76,7 @@ object AiCandidateMenus {
         }
     }
 
-    private fun anyAiEntryVisible(): Boolean =
-        AiWritingPrefs.polishEntranceVisible() || AiWritingPrefs.continuationEntranceVisible()
+    private fun anyAiEntryVisible(): Boolean = AiWritingPrefs.polishEntranceVisible() || AiWritingPrefs.continuationEntranceVisible()
 
     /** 两个 AI 项各自按开关出现；真正执行时服务层还会再判一次开关。 */
     private fun PopupMenu.addAiEntries(inputView: BaseInputView, anchor: View) {

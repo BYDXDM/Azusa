@@ -33,8 +33,7 @@ class PresetSelectLintTest :
         }
 
         /** The keyboard name a finding says is missing. */
-        fun missingTarget(finding: ThemeDiagnostics.Finding): String =
-            finding.message.substringAfter("selects missing keyboard '").substringBefore("'")
+        fun missingTarget(finding: ThemeDiagnostics.Finding): String = finding.message.substringAfter("selects missing keyboard '").substringBefore("'")
 
         fun danglingSelects(findings: List<ThemeDiagnostics.Finding>) = findings.filter { it.code == Code.MISSING_PRESET_SELECT_TARGET }
 

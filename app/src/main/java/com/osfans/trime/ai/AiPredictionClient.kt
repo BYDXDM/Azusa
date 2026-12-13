@@ -91,14 +91,13 @@ object AiPredictionClient {
     }
 
     /** 模型正文不是合法 JSON 等解析错误也按 [IOException] 抛出，调用方只需静默处理一种异常。 */
-    private inline fun <T> asIOException(block: () -> T): T =
-        try {
-            block()
-        } catch (e: IOException) {
-            throw e
-        } catch (e: Exception) {
-            throw IOException("bad response: ${e.message}", e)
-        }
+    private inline fun <T> asIOException(block: () -> T): T = try {
+        block()
+    } catch (e: IOException) {
+        throw e
+    } catch (e: Exception) {
+        throw IOException("bad response: ${e.message}", e)
+    }
 
     private fun buildBody(
         model: String,

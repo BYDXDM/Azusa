@@ -150,15 +150,14 @@ class CommonKeyboardActionListener(override val di: DI) : DIAware {
              * 语音键按下即开始收音（按住说话）。返回 true 让松手只走 [onActionRelease]，
              * 不会再把 click 动作派发一遍。
              */
-            override fun onActionPressStart(action: KeyAction): Boolean =
-                when (action.command) {
-                    VOICE_COMMAND -> {
-                        service.startVoiceInput()
-                        true
-                    }
-
-                    else -> false
+            override fun onActionPressStart(action: KeyAction): Boolean = when (action.command) {
+                VOICE_COMMAND -> {
+                    service.startVoiceInput()
+                    true
                 }
+
+                else -> false
+            }
 
             override fun onActionRelease(action: KeyAction) {
                 if (action.command == VOICE_COMMAND) service.stopVoiceInput()
@@ -216,6 +215,7 @@ class CommonKeyboardActionListener(override val di: DI) : DIAware {
 
                     when (action.code) {
                         KeyEvent.KEYCODE_SWITCH_CHARSET -> handleSwitchCharset(action)
+
                         KeyEvent.KEYCODE_EISU -> keyboardPage.switchKeyboard(action.select)
 
                         KeyEvent.KEYCODE_LANGUAGE_SWITCH -> handleLanguageSwitch(action)
@@ -358,6 +358,7 @@ class CommonKeyboardActionListener(override val di: DI) : DIAware {
 
                 when (action.command) {
                     "liquid_keyboard" -> handleLiquidKeyboard(arg)
+
                     "menu_keyboard" -> navigator.open(InputRoute.Switches)
 
                     "clipboard_window" -> handleClipboardWindow(arg)

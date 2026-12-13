@@ -70,33 +70,30 @@ object VoiceInputRules {
         permissionGranted: Boolean,
         recognizerAvailable: Boolean,
         state: VoiceState,
-    ): VoiceStartResult =
-        when {
-            !permissionGranted -> VoiceStartResult.NoPermission
-            !recognizerAvailable -> VoiceStartResult.Unavailable
-            state != VoiceState.Idle -> VoiceStartResult.Busy
-            else -> VoiceStartResult.Started
-        }
+    ): VoiceStartResult = when {
+        !permissionGranted -> VoiceStartResult.NoPermission
+        !recognizerAvailable -> VoiceStartResult.Unavailable
+        state != VoiceState.Idle -> VoiceStartResult.Busy
+        else -> VoiceStartResult.Started
+    }
 
     /**
      * 从识别结果里挑一条上屏。
      *
      * 只取第一条非空白候选：其余候选是近音词，一起上屏会在输入框写出一串近似句子。
      */
-    fun pickResultText(candidates: List<String>?): String? =
-        candidates?.firstOrNull { it.isNotBlank() }?.trim()
+    fun pickResultText(candidates: List<String>?): String? = candidates?.firstOrNull { it.isNotBlank() }?.trim()
 
     /** 错误码 → 用户看得懂的提示。未知错误码带上码值，方便对着 logcat 查。 */
-    fun describeError(code: Int): String =
-        when (code) {
-            SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "没有麦克风权限，无法语音输入"
-            SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "没听清，请再说一次"
-            SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> "语音识别联网失败"
-            SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> "识别器正忙，请稍后再试"
-            SpeechRecognizer.ERROR_AUDIO -> "麦克风录音出错"
-            SpeechRecognizer.ERROR_SERVER, SpeechRecognizer.ERROR_CLIENT -> "语音识别服务出错"
-            else -> "语音识别失败（$code）"
-        }
+    fun describeError(code: Int): String = when (code) {
+        SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "没有麦克风权限，无法语音输入"
+        SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "没听清，请再说一次"
+        SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> "语音识别联网失败"
+        SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> "识别器正忙，请稍后再试"
+        SpeechRecognizer.ERROR_AUDIO -> "麦克风录音出错"
+        SpeechRecognizer.ERROR_SERVER, SpeechRecognizer.ERROR_CLIENT -> "语音识别服务出错"
+        else -> "语音识别失败（$code）"
+    }
 }
 
 /**

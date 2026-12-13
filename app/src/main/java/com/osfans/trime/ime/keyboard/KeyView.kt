@@ -27,8 +27,8 @@ import com.osfans.trime.ime.popup.PopupDelegate
 import com.osfans.trime.util.isAsciiPrintable
 import com.osfans.trime.util.sp
 import splitties.bitflags.hasFlag
-import timber.log.Timber
 import splitties.dimensions.dp
+import timber.log.Timber
 
 @SuppressLint("ClickableViewAccessibility", "ViewConstructor")
 class KeyView(

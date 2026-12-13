@@ -13,8 +13,8 @@ import android.widget.PopupMenu
 import androidx.fragment.app.Fragment
 import com.osfans.trime.R
 import com.osfans.trime.TrimeApplication
-import com.osfans.trime.daemon.RimeDaemon
 import com.osfans.trime.core.data.UserDataManager
+import com.osfans.trime.daemon.RimeDaemon
 import com.osfans.trime.data.userdict.CustomPhrase
 import com.osfans.trime.data.userdict.CustomPhraseStore
 import com.osfans.trime.util.item
