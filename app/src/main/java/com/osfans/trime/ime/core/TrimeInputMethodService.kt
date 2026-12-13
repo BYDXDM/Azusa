@@ -490,41 +490,26 @@ open class TrimeInputMethodService : LifecycleInputMethodService() {
                                     } else {
                                         null
                                     }
-                                    // 无修饰键的退格一律先走文本接口。
-                                    // 远程桌面/串流（如 UU 远程）的转发输入框会收下真实按键事件
-                                    // 却不执行，而 sendKeyEvent 照样返回 true——「投递成功」在
-                                    // 这类 App 上没有意义，只能以文本接口为准。commitText 能把
-                                    // 中英文正常上屏，说明同一类接口是可用的。
-                                    // 能读回状态的 App 再校验一次，没删掉就补发真实按键。
+                                    // 无修饰键的退格只做一件事，绝不叠加：
+                                    // 能读回光标或文本的 App 执行真实按键（这是它们的常规通道）；
+                                    // 读不回来的正是远程桌面/串流（如 UU 远程）的转发输入框，
+                                    // 它们的 sendKeyEvent 收下事件却不执行，只能走文本接口。
+                                    // ⚠ 不能「先删再校验、没删掉就补按键」：deleteSurroundingText
+                                    // 跨进程是异步的，紧接着读到的还是旧状态，会被误判成没删掉，
+                                    // 于是又补一次按键——一次退格删掉两个字符。
                                     if (checkBackspace) {
-                                        ic?.deleteSurroundingText(1, 0)
                                         if (cursorBefore >= 0 || textBefore != null) {
-                                            val cursorAfter = if (cursorBefore >= 0) cursorPosition(ic) else -1
-                                            val textAfter = if (textBefore != null) {
-                                                ic?.getTextBeforeCursor(1, 0)?.toString()
-                                            } else {
-                                                null
-                                            }
-                                            val deleted = when {
-                                                cursorBefore >= 0 -> cursorAfter in 0 until cursorBefore
-                                                textBefore != null -> textAfter != null && textAfter != textBefore
-                                                else -> false
-                                            }
-                                            if (!deleted) {
-                                                Timber.i(
-                                                    "backspace: text delete missed -> raw KEYCODE_DEL" +
-                                                        " cursor=$cursorBefore->$cursorAfter",
-                                                )
-                                                sendDownUpKeyEvent(
-                                                    keyCode,
-                                                    it.modifiers.metaState or meta(
-                                                        alt = it.modifiers.alt,
-                                                        shift = it.modifiers.shift,
-                                                        ctrl = it.modifiers.ctrl,
-                                                        meta = it.modifiers.meta,
-                                                    ),
-                                                )
-                                            }
+                                            sendDownUpKeyEvent(
+                                                keyCode,
+                                                it.modifiers.metaState or meta(
+                                                    alt = it.modifiers.alt,
+                                                    shift = it.modifiers.shift,
+                                                    ctrl = it.modifiers.ctrl,
+                                                    meta = it.modifiers.meta,
+                                                ),
+                                            )
+                                        } else {
+                                            ic?.deleteSurroundingText(1, 0)
                                         }
                                     } else {
                                         sendDownUpKeyEvent(
@@ -570,12 +555,29 @@ open class TrimeInputMethodService : LifecycleInputMethodService() {
                             }
 
                             keyCode != KeyEvent.KEYCODE_UNKNOWN -> {
-                                // recognized keyCode
-                                val eventTime = SystemClock.uptimeMillis()
-                                if (it.modifiers.release) {
-                                    sendUpKeyEvent(eventTime, keyCode, it.modifiers.metaState)
+                                // 无修饰键的退格与虚拟键分支保持同一套取舍：只做一件事。
+                                // 能读回状态的 App 执行真实按键，读不回来的串流转发输入框
+                                // 走文本接口。release 事件不再重复处理。
+                                if (keyCode == KeyEvent.KEYCODE_DEL && it.modifiers.metaState == 0) {
+                                    if (!it.modifiers.release) {
+                                        val delIc = currentInputConnection
+                                        if (delIc?.getTextBeforeCursor(1, 0) != null) {
+                                            sendDownKeyEvent(
+                                                SystemClock.uptimeMillis(),
+                                                keyCode,
+                                                it.modifiers.metaState,
+                                            )
+                                        } else {
+                                            delIc?.deleteSurroundingText(1, 0)
+                                        }
+                                    }
                                 } else {
-                                    sendDownKeyEvent(eventTime, keyCode, it.modifiers.metaState)
+                                    val eventTime = SystemClock.uptimeMillis()
+                                    if (it.modifiers.release) {
+                                        sendUpKeyEvent(eventTime, keyCode, it.modifiers.metaState)
+                                    } else {
+                                        sendDownKeyEvent(eventTime, keyCode, it.modifiers.metaState)
+                                    }
                                 }
                             }
 
@@ -1288,10 +1290,14 @@ open class TrimeInputMethodService : LifecycleInputMethodService() {
         val after = ic.getTextAfterCursor(1, 0)
         if (!after.isNullOrEmpty()) return false
         ic.beginBatchEdit()
-        ic.commitText(open + close, 1)
-        // 上屏后光标在 close 之后，左移一格到成对符号中间
-        ic.sendKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_LEFT))
-        ic.sendKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DPAD_LEFT))
+        // 分两次提交，让光标自然落在两个符号中间：
+        // 先上屏开符号（光标停在其后），再上屏闭符号并把 newCursorPosition 设为 0，
+        // 光标就停在闭符号之前。
+        // ⚠ 不能用 sendKeyEvent(KEYCODE_DPAD_LEFT) 把光标左移一格：串流/远程桌面
+        // （如 UU 远程）的转发输入框会吞掉真实按键事件，结果括号补全了、光标却停在
+        // 右括号之后，再打字就跑出括号外。
+        ic.commitText(open, 1)
+        ic.commitText(close, 0)
         ic.endBatchEdit()
         return true
     }
