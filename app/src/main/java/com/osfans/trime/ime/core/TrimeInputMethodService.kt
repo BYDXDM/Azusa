@@ -712,6 +712,16 @@ open class TrimeInputMethodService : LifecycleInputMethodService() {
             sendDownUpKeyEvents(KeyEvent.KEYCODE_ENTER)
             return
         }
+        // 读不回输入框状态，说明这是远程桌面/串流（如 UU 远程）的转发输入框。
+        // 这类 App 的 InputConnection 会把 performEditorAction 收下并返回 true，
+        // 实际却什么都不做——「按了发送毫无反应」正是返回值不可信的后果。
+        // 它们只能靠真实 Enter 键，就别再走动作派发这条路了。
+        val probe = currentInputConnection
+        if (probe != null && probe.getTextBeforeCursor(1, 0) == null) {
+            Timber.i("returnKey: state not readable -> raw ENTER")
+            sendDownUpKeyEvents(KeyEvent.KEYCODE_ENTER)
+            return
+        }
         // 同一处 null 风险的第二个入口：`run` 作用在可空平台上，null 时同样会 NPE。
         // 拿不到 EditorInfo 就退化成普通回车，别让整个输入法崩掉。
         val info =
