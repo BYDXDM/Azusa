@@ -490,39 +490,48 @@ open class TrimeInputMethodService : LifecycleInputMethodService() {
                                     } else {
                                         null
                                     }
-                                    val delivered =
-                                        sendDownUpKeyEvent(
-                                            keyCode,
-                                            it.modifiers.metaState or meta(
-                                                alt = it.modifiers.alt,
-                                                shift = it.modifiers.shift,
-                                                ctrl = it.modifiers.ctrl,
-                                                meta = it.modifiers.meta,
-                                            ),
-                                        )
-                                    if (checkBackspace) {
-                                        val cursorAfter = if (cursorBefore >= 0) cursorPosition(ic) else -1
-                                        val textAfter = if (textBefore != null) {
-                                            ic?.getTextBeforeCursor(1, 0)?.toString()
-                                        } else {
-                                            null
-                                        }
-                                        val deleted = when {
-                                            cursorBefore >= 0 -> cursorAfter in 0 until cursorBefore
-                                            textBefore != null -> textAfter != null && textAfter != textBefore
-                                            else -> false
-                                        }
-                                        val verifiable = cursorBefore >= 0 || textBefore != null
-                                        if (!delivered || (verifiable && !deleted)) {
-                                            Timber.i(
-                                                "backspace: fallback to deleteSurroundingText" +
-                                                    " delivered=$delivered deleted=$deleted" +
-                                                    " cursor=$cursorBefore->$cursorAfter",
+                                    // 光标和文本都读不回来，说明目标 App 没给校验手段。这类正是
+                                    // 远程桌面/串流（如 UU 远程）的转发输入框：它们收下按键事件
+                                    // （sendKeyEvent 返回 true）却什么都不做。此时发按键是空转，
+                                    // 直接走文本接口——commitText 能正常上屏，说明同类接口可用。
+                                    val backspaceVerifiable = cursorBefore >= 0 || textBefore != null
+                                    if (checkBackspace && !backspaceVerifiable) {
+                                        Timber.i("backspace: not verifiable -> deleteSurroundingText")
+                                        ic?.deleteSurroundingText(1, 0)
+                                    } else {
+                                        val delivered =
+                                            sendDownUpKeyEvent(
+                                                keyCode,
+                                                it.modifiers.metaState or meta(
+                                                    alt = it.modifiers.alt,
+                                                    shift = it.modifiers.shift,
+                                                    ctrl = it.modifiers.ctrl,
+                                                    meta = it.modifiers.meta,
+                                                ),
                                             )
-                                            ic?.deleteSurroundingText(1, 0)
-                                        } else {
-                                            // 正常路径，正式版不刷日志。
-                                            Timber.d("backspace: handled by app cursor=$cursorBefore->$cursorAfter")
+                                        if (checkBackspace) {
+                                            val cursorAfter = if (cursorBefore >= 0) cursorPosition(ic) else -1
+                                            val textAfter = if (textBefore != null) {
+                                                ic?.getTextBeforeCursor(1, 0)?.toString()
+                                            } else {
+                                                null
+                                            }
+                                            val deleted = when {
+                                                cursorBefore >= 0 -> cursorAfter in 0 until cursorBefore
+                                                textBefore != null -> textAfter != null && textAfter != textBefore
+                                                else -> false
+                                            }
+                                            if (!delivered || !deleted) {
+                                                Timber.i(
+                                                    "backspace: fallback to deleteSurroundingText" +
+                                                        " delivered=$delivered deleted=$deleted" +
+                                                        " cursor=$cursorBefore->$cursorAfter",
+                                                )
+                                                ic?.deleteSurroundingText(1, 0)
+                                            } else {
+                                                // 正常路径，正式版不刷日志。
+                                                Timber.d("backspace: handled by app cursor=$cursorBefore->$cursorAfter")
+                                            }
                                         }
                                     }
                                     if (it.modifiers.ctrl && keyCode == KeyEvent.KEYCODE_C) clearTextSelection()
