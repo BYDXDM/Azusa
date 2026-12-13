@@ -1,0 +1,608 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="color-scheme" content="light dark" />
+<meta name="description" content="Azusa 文档：基于 Trime 与 Rime 引擎的 Android 拼音输入法。快速上手、功能详解、方案与配置、常见问题与更新日志。" />
+<link rel="icon" href="data:," />
+<title>Azusa 文档</title>
+<style>
+  :root{
+    --bg-1:#cfe8fd; --bg-2:#e3f2fe; --bg-3:#f2f9ff;
+    --blob-a:rgba(56,160,248,.45); --blob-b:rgba(125,211,252,.5); --blob-c:rgba(167,216,255,.55);
+    --glass:rgba(255,255,255,.55); --glass-strong:rgba(255,255,255,.72); --glass-soft:rgba(255,255,255,.38);
+    --stroke:rgba(255,255,255,.75); --stroke-soft:rgba(15,80,140,.14);
+    --ink:#0d2b45; --ink-2:#33566f; --ink-3:#5b7a90;
+    --accent:#0277bd; --accent-strong:#015f96; --accent-fill:rgba(2,132,199,.14);
+    --code-bg:rgba(13,60,100,.08);
+    --shadow:0 18px 44px rgba(21,90,150,.16), 0 3px 10px rgba(21,90,150,.08);
+    --radius:20px;
+  }
+  @media (prefers-color-scheme: dark){
+    :root{
+      --bg-1:#07182b; --bg-2:#0a2238; --bg-3:#0d2c47;
+      --blob-a:rgba(14,116,190,.5); --blob-b:rgba(8,145,178,.38); --blob-c:rgba(37,99,235,.32);
+      --glass:rgba(255,255,255,.09); --glass-strong:rgba(255,255,255,.14); --glass-soft:rgba(255,255,255,.06);
+      --stroke:rgba(255,255,255,.22); --stroke-soft:rgba(180,220,255,.16);
+      --ink:#eaf4ff; --ink-2:#bcd6ec; --ink-3:#8fb0c9;
+      --accent:#5cc3f5; --accent-strong:#8fd6fb; --accent-fill:rgba(56,170,240,.18);
+      --code-bg:rgba(180,220,255,.12);
+      --shadow:0 18px 44px rgba(0,0,0,.42), 0 3px 10px rgba(0,0,0,.3);
+    }
+  }
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  @media (prefers-reduced-motion: reduce){ html{scroll-behavior:auto} *{transition:none !important} }
+  body{
+    margin:0; color:var(--ink);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei","Noto Sans SC",sans-serif;
+    font-size:16px; line-height:1.75;
+    background:linear-gradient(160deg,var(--bg-1) 0%,var(--bg-2) 46%,var(--bg-3) 100%);
+    background-attachment:fixed;
+    padding-bottom:max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px));
+  }
+  .blobs{position:fixed; inset:0; z-index:-1; overflow:hidden; pointer-events:none}
+  .blobs i{position:absolute; border-radius:50%; filter:blur(70px)}
+  .blobs i:nth-child(1){width:52vw;height:52vw;left:-14vw;top:-18vw;background:var(--blob-a)}
+  .blobs i:nth-child(2){width:44vw;height:44vw;right:-12vw;top:6vh;background:var(--blob-b)}
+  .blobs i:nth-child(3){width:48vw;height:48vw;left:22vw;bottom:-26vw;background:var(--blob-c)}
+
+  a{color:var(--accent); text-decoration:none}
+  a:hover{text-decoration:underline}
+  code{
+    font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;
+    font-size:.88em; background:var(--code-bg); padding:.12em .42em; border-radius:7px;
+    overflow-wrap:anywhere; word-break:break-word;
+  }
+  :focus-visible{outline:3px solid var(--accent); outline-offset:2px; border-radius:8px}
+
+  /* ---------- top bar ---------- */
+  header.top{
+    position:sticky; top:0; z-index:50;
+    background:var(--glass); backdrop-filter:blur(22px) saturate(1.5); -webkit-backdrop-filter:blur(22px) saturate(1.5);
+    border-bottom:1px solid var(--stroke);
+    box-shadow:inset 0 1px 0 var(--stroke);
+  }
+  .top-in{max-width:1180px; margin:0 auto; padding:10px 20px; display:flex; align-items:center; gap:14px; flex-wrap:wrap}
+  .brand{display:flex; align-items:center; gap:11px; color:var(--ink); font-weight:700; font-size:1.06rem; letter-spacing:-.01em; min-height:40px}
+  .brand:hover{text-decoration:none}
+  .brand .mark{
+    width:34px; height:34px; border-radius:11px; flex:none; display:grid; place-items:center;
+    background:linear-gradient(145deg,rgba(255,255,255,.85),rgba(255,255,255,.35));
+    border:1px solid var(--stroke); box-shadow:inset 0 1px 0 rgba(255,255,255,.9), 0 4px 12px rgba(21,90,150,.18);
+    color:#0277bd; font-weight:800; font-size:1rem;
+  }
+  @media (prefers-color-scheme: dark){ .brand .mark{color:#bfe6ff; background:linear-gradient(145deg,rgba(255,255,255,.28),rgba(255,255,255,.08))} }
+  .brand small{display:block; font-size:.72rem; font-weight:500; color:var(--ink-3); line-height:1.25}
+  nav.top-links{margin-left:auto; display:flex; gap:6px; flex-wrap:wrap}
+  nav.top-links a{
+    color:var(--ink-2); font-size:.92rem; font-weight:600; padding:8px 14px; border-radius:999px; min-height:38px;
+    display:inline-flex; align-items:center; transition:background .18s ease-out,color .18s ease-out;
+  }
+  nav.top-links a:hover{background:var(--glass-strong); color:var(--ink); text-decoration:none}
+  nav.top-links a.cta{background:var(--accent-fill); color:var(--accent-strong); border:1px solid var(--stroke-soft)}
+  #tocToggle{
+    display:none; margin-left:auto; min-height:40px; padding:8px 16px; border-radius:999px; cursor:pointer;
+    border:1px solid var(--stroke-soft); background:var(--glass-strong); color:var(--ink);
+    font:inherit; font-size:.92rem; font-weight:600;
+  }
+
+  /* ---------- layout ---------- */
+  .shell{max-width:1180px; margin:0 auto; padding:28px 20px 72px; display:grid; grid-template-columns:238px minmax(0,1fr); gap:30px; align-items:start}
+  aside.toc{
+    position:sticky; top:84px; padding:18px 14px; border-radius:var(--radius);
+    background:var(--glass); backdrop-filter:blur(20px) saturate(1.5); -webkit-backdrop-filter:blur(20px) saturate(1.5);
+    border:1px solid var(--stroke); box-shadow:var(--shadow), inset 0 1px 0 var(--stroke);
+  }
+  aside.toc h2{font-size:.82rem; margin:2px 10px 10px; color:var(--ink-3); font-weight:700; letter-spacing:.04em}
+  aside.toc ol{list-style:none; margin:0; padding:0}
+  aside.toc a{
+    display:flex; align-items:center; gap:9px; padding:9px 11px; min-height:40px; border-radius:12px;
+    color:var(--ink-2); font-size:.94rem; font-weight:550; transition:background .18s ease-out,color .18s ease-out;
+  }
+  aside.toc a:hover{background:var(--glass-strong); color:var(--ink); text-decoration:none}
+  aside.toc a.active{background:var(--accent-fill); color:var(--accent-strong); font-weight:700}
+  aside.toc a .n{
+    flex:none; width:22px; height:22px; border-radius:8px; display:grid; place-items:center; font-size:.74rem; font-weight:700;
+    background:var(--glass-soft); border:1px solid var(--stroke-soft); color:var(--ink-3); font-variant-numeric:tabular-nums;
+  }
+  aside.toc a.active .n{color:var(--accent-strong); border-color:var(--stroke)}
+  .toc-foot{margin:14px 10px 2px; padding-top:12px; border-top:1px solid var(--stroke-soft); font-size:.85rem; color:var(--ink-3); line-height:1.6}
+
+  main{min-width:0; max-width:840px}
+  section{scroll-margin-top:88px; margin-bottom:26px}
+  .card{
+    padding:30px 32px; border-radius:var(--radius);
+    background:var(--glass); backdrop-filter:blur(20px) saturate(1.5); -webkit-backdrop-filter:blur(20px) saturate(1.5);
+    border:1px solid var(--stroke); box-shadow:var(--shadow), inset 0 1px 0 var(--stroke);
+  }
+  h1{font-size:clamp(1.9rem,4.6vw,2.6rem); line-height:1.18; letter-spacing:-.025em; margin:0 0 12px; text-wrap:balance}
+  h2.sec{font-size:1.45rem; letter-spacing:-.018em; margin:0 0 6px; line-height:1.3}
+  h3{font-size:1.05rem; margin:26px 0 6px; letter-spacing:-.01em}
+  h3:first-of-type{margin-top:18px}
+  p{margin:8px 0; color:var(--ink-2); max-width:68ch}
+  p strong, li strong{color:var(--ink)}
+  .lede{font-size:1.06rem; color:var(--ink-2)}
+  .sec-sub{color:var(--ink-3); margin-top:0}
+  ul{margin:8px 0; padding-left:1.25em; color:var(--ink-2)}
+  li{margin:5px 0; max-width:68ch}
+  li::marker{color:var(--accent)}
+
+  .meta-row{display:flex; flex-wrap:wrap; gap:8px; margin:18px 0 4px}
+  .chip{
+    display:inline-flex; align-items:center; gap:6px; padding:6px 13px; border-radius:999px; font-size:.86rem; font-weight:600;
+    background:var(--glass-strong); border:1px solid var(--stroke); color:var(--ink-2); box-shadow:inset 0 1px 0 var(--stroke);
+  }
+  .chip b{color:var(--accent-strong); font-variant-numeric:tabular-nums}
+  .btn-row{display:flex; flex-wrap:wrap; gap:10px; margin-top:20px}
+  .btn{
+    display:inline-flex; align-items:center; gap:8px; min-height:46px; padding:10px 20px; border-radius:999px;
+    font-weight:700; font-size:.95rem; border:1px solid var(--stroke);
+    background:var(--glass-strong); color:var(--ink); box-shadow:var(--shadow), inset 0 1px 0 var(--stroke);
+    transition:transform .18s ease-out, background .18s ease-out;
+  }
+  .btn:hover{text-decoration:none; transform:translateY(-1px)}
+  .btn.primary{background:linear-gradient(145deg,#29a7e8,#0277bd); color:#fff; border-color:rgba(255,255,255,.5)}
+  @media (prefers-color-scheme: dark){ .btn.primary{background:linear-gradient(145deg,#1b8fd0,#04679f)} }
+
+  /* steps */
+  ol.steps{list-style:none; margin:18px 0 4px; padding:0; display:grid; gap:12px}
+  ol.steps li{
+    display:flex; gap:15px; padding:16px 18px; border-radius:16px; max-width:none;
+    background:var(--glass-soft); border:1px solid var(--stroke-soft); box-shadow:inset 0 1px 0 var(--stroke);
+  }
+  ol.steps .num{
+    flex:none; width:34px; height:34px; border-radius:12px; display:grid; place-items:center; font-weight:800; color:#fff;
+    background:linear-gradient(145deg,#29a7e8,#0277bd); box-shadow:0 5px 14px rgba(2,119,189,.35), inset 0 1px 0 rgba(255,255,255,.55);
+    font-variant-numeric:tabular-nums;
+  }
+  ol.steps h4{margin:3px 0 2px; font-size:1rem; color:var(--ink)}
+  ol.steps p{margin:0; font-size:.95rem}
+
+  /* feature grid */
+  .grid{display:grid; grid-template-columns:1fr 1fr; gap:14px; margin-top:18px}
+  .feat{
+    padding:19px 20px; border-radius:16px; background:var(--glass-soft);
+    border:1px solid var(--stroke-soft); box-shadow:inset 0 1px 0 var(--stroke);
+  }
+  .feat h3{margin:0 0 5px; font-size:1rem}
+  .feat p{margin:0; font-size:.94rem}
+  .feat .path{margin-top:9px; font-size:.86rem; color:var(--ink-3)}
+  .feat.wide{grid-column:1 / -1}
+
+  /* definition rows (reflow instead of wide tables) */
+  .rows{margin-top:16px; border-radius:16px; overflow:hidden; border:1px solid var(--stroke-soft); background:var(--glass-soft)}
+  .row{display:grid; grid-template-columns:190px minmax(0,1fr); gap:6px 18px; padding:13px 18px; align-items:baseline}
+  .row + .row{border-top:1px solid var(--stroke-soft)}
+  .row .k{font-weight:700; color:var(--ink); font-size:.95rem}
+  .row .v{color:var(--ink-2); font-size:.95rem; min-width:0}
+  .row .v .tag{
+    display:inline-block; margin-left:8px; padding:1px 9px; border-radius:999px; font-size:.76rem; font-weight:700;
+    background:var(--accent-fill); color:var(--accent-strong); vertical-align:1px; white-space:nowrap;
+  }
+  .row .date{color:var(--ink-3); font-size:.86rem; font-variant-numeric:tabular-nums; white-space:nowrap}
+  .rows.versions .row{grid-template-columns:158px minmax(0,1fr) auto}
+
+  .note{
+    margin-top:18px; padding:15px 18px; border-radius:16px; font-size:.94rem; color:var(--ink-2);
+    background:var(--accent-fill); border:1px solid var(--stroke-soft);
+  }
+  .note strong{color:var(--ink)}
+
+  /* FAQ */
+  details.faq{
+    margin-top:12px; border-radius:16px; background:var(--glass-soft);
+    border:1px solid var(--stroke-soft); box-shadow:inset 0 1px 0 var(--stroke); overflow:hidden;
+  }
+  details.faq summary{
+    cursor:pointer; list-style:none; padding:15px 19px; min-height:52px; font-weight:700; color:var(--ink);
+    display:flex; align-items:center; gap:12px; font-size:.98rem;
+  }
+  details.faq summary::-webkit-details-marker{display:none}
+  details.faq summary::after{
+    content:"+"; margin-left:auto; flex:none; width:28px; height:28px; border-radius:50%; display:grid; place-items:center;
+    background:var(--glass-strong); border:1px solid var(--stroke-soft); color:var(--accent-strong); font-size:1.05rem; font-weight:600;
+    transition:transform .2s ease-out;
+  }
+  details.faq[open] summary::after{transform:rotate(45deg)}
+  details.faq .a{padding:0 19px 17px; color:var(--ink-2); font-size:.95rem}
+  details.faq .a p{margin:4px 0}
+
+  footer{
+    max-width:1180px; margin:0 auto; padding:0 20px 44px; color:var(--ink-3); font-size:.9rem;
+    display:flex; flex-wrap:wrap; gap:8px 22px; align-items:center;
+  }
+  footer a{font-weight:600; padding:6px 2px; display:inline-block}
+
+  @media (max-width:880px){
+    .shell{grid-template-columns:minmax(0,1fr); gap:18px; padding-top:18px}
+    #tocToggle{display:inline-flex; align-items:center}
+    nav.top-links{display:none}
+    aside.toc{position:static; display:none; padding:12px}
+    aside.toc.open{display:block}
+    aside.toc ol{display:grid; grid-template-columns:1fr 1fr; gap:2px}
+    .toc-foot{display:none}
+    .card{padding:24px 20px}
+    .grid{grid-template-columns:1fr}
+    .row,.rows.versions .row{grid-template-columns:minmax(0,1fr); gap:2px}
+    .row .date{order:3}
+  }
+  @media (max-width:420px){
+    aside.toc ol{grid-template-columns:1fr}
+    .brand small{display:none}
+  }
+</style>
+</head>
+<body>
+<div class="blobs" aria-hidden="true"><i></i><i></i><i></i></div>
+
+<header class="top">
+  <div class="top-in">
+    <a class="brand" href="#top">
+      <span class="mark" aria-hidden="true">A</span>
+      <span>Azusa 文档<small>Trime fork · Rime 引擎 · Android 拼音输入法</small></span>
+    </a>
+    <button id="tocToggle" type="button" aria-expanded="false" aria-controls="toc">目录</button>
+    <nav class="top-links" aria-label="站外链接">
+      <a href="https://bydxdm.github.io/Azusa/">落地页</a>
+      <a href="https://github.com/BYDXDM/Azusa">GitHub 仓库</a>
+      <a class="cta" href="https://github.com/BYDXDM/Azusa/releases">下载 APK</a>
+    </nav>
+  </div>
+</header>
+
+<div class="shell" id="top">
+  <aside class="toc" id="toc" aria-label="文档目录">
+    <h2>目录</h2>
+    <ol>
+      <li><a href="#intro"><span class="n">1</span>认识 Azusa</a></li>
+      <li><a href="#quickstart"><span class="n">2</span>快速上手</a></li>
+      <li><a href="#features"><span class="n">3</span>功能详解</a></li>
+      <li><a href="#schemes"><span class="n">4</span>方案与配置</a></li>
+      <li><a href="#faq"><span class="n">5</span>常见问题</a></li>
+      <li><a href="#changelog"><span class="n">6</span>更新日志</a></li>
+    </ol>
+    <p class="toc-foot">最新版 v0.1.39（2026 年 12 月 6 日），通过 GitHub Releases 发布，GPL-3.0 开源。</p>
+  </aside>
+
+  <main>
+    <!-- 1 认识 Azusa -->
+    <section id="intro" aria-labelledby="intro-h">
+      <div class="card">
+        <h1 id="intro-h">熟悉的 Rime，<br />焕然一新的触感。</h1>
+        <p class="lede">Azusa 是同文输入法 Trime 的二次开发分支，运行于 Rime 输入引擎之上。它保留了 Rime 方案与词库的自由，同时把日常打字做得更顺手：AI 润色与续写、语音输入、联想预测，以及一整套向 iOS 看齐的触摸细节。</p>
+        <div class="meta-row" aria-label="项目信息">
+          <span class="chip">最新版 <b>v0.1.39</b></span>
+          <span class="chip">2026 年 12 月 6 日发布</span>
+          <span class="chip">GPL-3.0 开源</span>
+          <span class="chip">随包 7 个 Rime 方案</span>
+        </div>
+        <div class="btn-row">
+          <a class="btn primary" href="https://github.com/BYDXDM/Azusa/releases">前往 GitHub Releases 下载</a>
+          <a class="btn" href="https://bydxdm.github.io/Azusa/">查看落地页</a>
+          <a class="btn" href="https://github.com/BYDXDM/Azusa">源代码仓库</a>
+        </div>
+      </div>
+    </section>
+
+    <!-- 2 快速上手 -->
+    <section id="quickstart" aria-labelledby="quickstart-h">
+      <div class="card">
+        <h2 class="sec" id="quickstart-h">快速上手</h2>
+        <p class="sec-sub">Azusa 通过 GitHub Releases 发布 APK，词库方案随包提供，装好启用即可开箱打字。</p>
+        <ol class="steps">
+          <li>
+            <span class="num" aria-hidden="true">1</span>
+            <div>
+              <h4>下载 APK</h4>
+              <p>在 <a href="https://github.com/BYDXDM/Azusa/releases">GitHub Releases</a> 页面下载最新版本（当前为 v0.1.39）的安装包。</p>
+            </div>
+          </li>
+          <li>
+            <span class="num" aria-hidden="true">2</span>
+            <div>
+              <h4>安装应用</h4>
+              <p>打开 APK 完成安装；如系统提示，允许浏览器或文件管理器安装未知来源应用。</p>
+            </div>
+          </li>
+          <li>
+            <span class="num" aria-hidden="true">3</span>
+            <div>
+              <h4>启用输入法</h4>
+              <p>进入系统设置 → 语言与输入法（或虚拟键盘），启用 Azusa。</p>
+            </div>
+          </li>
+          <li>
+            <span class="num" aria-hidden="true">4</span>
+            <div>
+              <h4>设为默认，开始打字</h4>
+              <p>将 Azusa 设为默认输入法。默认启用 <code>mydomain</code> 与 <code>luna_pinyin_simp</code> 两个方案，拼音直接开打；需要英文时切到英文键盘（<code>my_english</code> 的 ascii 模式）。</p>
+            </div>
+          </li>
+        </ol>
+        <div class="note"><strong>升级不用担心词库：</strong>Azusa 会自动学习你的用户词库，升级安装不会覆盖已学到的词；也可以在「设置 → 用户词典」里导入、导出做备份。</div>
+      </div>
+    </section>
+
+    <!-- 3 功能详解 -->
+    <section id="features" aria-labelledby="features-h">
+      <div class="card">
+        <h2 class="sec" id="features-h">功能详解</h2>
+        <p class="sec-sub">在 Trime 的基础上，Azusa 加入了一系列面向现代使用习惯的功能——该快的更快，该省的更省。</p>
+
+        <h3>玻璃键盘与键面</h3>
+        <div class="grid">
+          <div class="feat">
+            <h3>只留五块键盘</h3>
+            <p>键盘精简为 26 键拼音 <code>my_pinyin</code> 与英文 <code>my_english</code>，外加 symbols、number、emoji 三个符号面板，共 5 个键盘，没有多余布局挡路。</p>
+          </div>
+          <div class="feat">
+            <h3>顶行下滑出数字</h3>
+            <p>在顶行按键上向下滑，即可输入数字 1–0，不必切到数字面板。</p>
+          </div>
+          <div class="feat">
+            <h3>玻璃键面</h3>
+            <p>键面为 25% 白玻璃加高光描边，候选高亮是淡蓝药丸，圆角放大到 12dp；键面衬底随主题自适应，看得清、点得准。</p>
+          </div>
+          <div class="feat">
+            <h3>回车键文案自适应</h3>
+            <p>回车键文案走应用感知：完成 / 下一项 / 前往 / 搜索 / 发送 / 换行，按输入框的声明自动切换。</p>
+          </div>
+        </div>
+
+        <h3>候选与联想</h3>
+        <div class="grid">
+          <div class="feat">
+            <h3>联想预测</h3>
+            <p>内置 trime-predict 插件与联想库，根据上下文预测你接下来想打的词，常用表达少敲几个键。</p>
+          </div>
+          <div class="feat">
+            <h3>关键词联想</h3>
+            <p>输入特定关键词会联想出对应内容，例如打 <code>youxiang</code> 就能选邮箱域名等。</p>
+          </div>
+          <div class="feat wide">
+            <h3>AI 联想</h3>
+            <p>由 librime 插件加云端 API 提供，<strong>默认关闭</strong>，需要在设置里配置网关后启用。支持主备双接口：主接口无响应时自动切到备用接口并冷却 30 分钟，到期后自动重试主接口。</p>
+          </div>
+        </div>
+
+        <h3>AI 与语音</h3>
+        <div class="grid">
+          <div class="feat">
+            <h3>AI 润色与续写</h3>
+            <p>写完一句话，交给 AI 顺一顺语气、补一补下文。正式邮件、日常聊天切换自如，不必跳出输入法。</p>
+          </div>
+          <div class="feat">
+            <h3>语音输入</h3>
+            <p>不方便打字的时候开口说，语音转文字直接上屏，长句也能一气呵成。</p>
+          </div>
+        </div>
+
+        <h3>效率细节</h3>
+        <div class="grid">
+          <div class="feat">
+            <h3>剪贴板建议条</h3>
+            <p>刚复制的内容会出现在建议条里，点一下即可上屏；同一条内容只在头两次弹出，不反复打扰。</p>
+            <p class="path">开关：设置 → 剪贴板 → 剪贴板建议</p>
+          </div>
+          <div class="feat">
+            <h3>空格触摸板与放大镜</h3>
+            <p>长按空格，键盘变身 iOS 式触摸板，滑动精准移动光标，并有放大镜看清每一个字的位置。</p>
+          </div>
+          <div class="feat">
+            <h3>退格手势</h3>
+            <p>退格键上滑清空、左滑删除整词，长句改错不用一下一下点。</p>
+          </div>
+          <div class="feat">
+            <h3>自动学习用户词库</h3>
+            <p>你打过的词会被自动学进用户词库，升级安装不覆盖；支持导入、导出备份。</p>
+            <p class="path">位置：设置 → 用户词典</p>
+          </div>
+        </div>
+
+        <h3>个性化</h3>
+        <div class="grid">
+          <div class="feat wide">
+            <h3>GIF 键盘背景</h3>
+            <p>可以把 GIF 动图设为键盘背景，内置示例动图可直接试用；自己导入时单张不超过 4MB。</p>
+            <p class="path">位置：设置 → 键盘样式 → 键盘背景</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 4 方案与配置 -->
+    <section id="schemes" aria-labelledby="schemes-h">
+      <div class="card">
+        <h2 class="sec" id="schemes-h">方案与配置</h2>
+        <p class="sec-sub">底层是成熟的 Rime 输入引擎，方案与词库沿用 Rime 社区的积累，键盘布局与方案都可按习惯调整。</p>
+
+        <h3>随包方案</h3>
+        <p>Azusa 随包提供 7 个 Rime 方案，包括 luna_pinyin 系列、<code>stroke</code> 与 <code>mydomain</code>。默认启用其中两个：</p>
+        <div class="rows">
+          <div class="row">
+            <span class="k"><code>mydomain</code></span>
+            <span class="v">自建域名词方案<span class="tag">默认启用</span></span>
+          </div>
+          <div class="row">
+            <span class="k"><code>luna_pinyin_simp</code></span>
+            <span class="v">luna_pinyin 系列的简体拼音方案<span class="tag">默认启用</span></span>
+          </div>
+          <div class="row">
+            <span class="k">其余随包方案</span>
+            <span class="v">luna_pinyin 系列的其他方案与 <code>stroke</code> 等一并随包提供，可按需启用。</span>
+          </div>
+          <div class="row">
+            <span class="k">英文输入</span>
+            <span class="v">英文不是独立的 Rime 方案，而是 <code>my_english</code> 键盘的 ascii 模式。</span>
+          </div>
+        </div>
+
+        <h3>键盘布局</h3>
+        <div class="rows">
+          <div class="row"><span class="k"><code>my_pinyin</code></span><span class="v">26 键拼音键盘，顶行按键下滑出数字 1–0。</span></div>
+          <div class="row"><span class="k"><code>my_english</code></span><span class="v">英文键盘（ascii 模式）。</span></div>
+          <div class="row"><span class="k">symbols</span><span class="v">符号面板。</span></div>
+          <div class="row"><span class="k">number</span><span class="v">数字面板。</span></div>
+          <div class="row"><span class="k">emoji</span><span class="v">表情面板。</span></div>
+        </div>
+
+        <h3>常用配置位置</h3>
+        <div class="rows">
+          <div class="row"><span class="k">剪贴板建议</span><span class="v">设置 → 剪贴板 → 剪贴板建议（开关）。</span></div>
+          <div class="row"><span class="k">键盘背景</span><span class="v">设置 → 键盘样式 → 键盘背景，导入 GIF 动图（单张 ≤ 4MB）。</span></div>
+          <div class="row"><span class="k">用户词典</span><span class="v">设置 → 用户词典，导入、导出自动学习的用户词库。</span></div>
+          <div class="row"><span class="k">AI 联想网关</span><span class="v">在设置中配置网关后启用 AI 联想（默认关闭，支持主备双接口）。</span></div>
+          <div class="row"><span class="k">回车直接发送</span><span class="v">「回车键直接发送回车」开关，默认关闭，为串流类应用兜底（见常见问题）。</span></div>
+        </div>
+        <div class="note"><strong>主题补丁写坏了怎么办？</strong>新版会在键盘打不开时自动恢复；也可以手动删除 <code>Android/data/com.osfans.trime/files/rime/trime.custom.yaml</code> 后重新打开键盘。</div>
+      </div>
+    </section>
+
+    <!-- 5 常见问题 -->
+    <section id="faq" aria-labelledby="faq-h">
+      <div class="card">
+        <h2 class="sec" id="faq-h">常见问题</h2>
+        <p class="sec-sub">已知问题与对应的解决办法；多数已在新版修复，先确认自己用的是最新版 v0.1.39。</p>
+
+        <details class="faq">
+          <summary>远程桌面 / 串流应用里退格没反应（如 UU 远程）</summary>
+          <div class="a">
+            <p>已在 <strong>v0.1.39</strong> 修复。原因是这类应用会吞掉退格按键事件；新版在发送前后各读一次光标位置，位置没后退就判定按键被吞，改用 <code>deleteSurroundingText</code> 删除。拿不到光标信号时维持原行为，不会在正常应用里多删字。</p>
+            <p>如果还在用旧版，升级到 v0.1.39 或更新即可。</p>
+          </div>
+        </details>
+
+        <details class="faq">
+          <summary>串流应用里回车按了不发送</summary>
+          <div class="a">
+            <p>有些远程桌面 / 串流应用不实现编辑动作，回车键的发送动作会被忽略。Azusa 提供了<strong>「回车键直接发送回车」开关</strong>（v0.1.33 加入，默认关闭）为这类应用兜底：在设置中打开后，回车键直接发送回车。</p>
+            <p>正常应用里建议保持关闭，以免影响「完成 / 搜索 / 发送」等按输入框声明切换的回车行为。</p>
+          </div>
+        </details>
+
+        <details class="faq">
+          <summary>数字键按了没反应</summary>
+          <div class="a">
+            <p>已在 <strong>v0.1.32</strong> 修复：无候选可选时，数字改为直接上屏，不再把按键转发给目标应用后被吞掉。</p>
+          </div>
+        </details>
+
+        <details class="faq">
+          <summary>一启用输入法就崩溃</summary>
+          <div class="a">
+            <p>已在 <strong>v0.1.37</strong> 修复：建输入视图推迟到窗口就绪之后，不再空指针崩溃。遇到这个问题的请升级到 v0.1.37 或更新版本。</p>
+          </div>
+        </details>
+
+        <details class="faq">
+          <summary>改了主题补丁后键盘打不开</summary>
+          <div class="a">
+            <p>主题补丁（<code>trime.custom.yaml</code>）写坏时，新版会自动恢复，键盘可以重新打开。</p>
+            <p>如果仍打不开，手动删除 <code>Android/data/com.osfans.trime/files/rime/trime.custom.yaml</code> 后再打开键盘即可。</p>
+          </div>
+        </details>
+
+        <details class="faq">
+          <summary>AI 联想候选一直不显示</summary>
+          <div class="a">
+            <p>先确认两件事：AI 联想<strong>默认关闭</strong>，需要在设置里配置网关后启用；另外 v0.1.35 之前存在用户补丁未被 librime 应用的问题，会导致模糊音、本地联想、AI 联想一并失效，已在 <strong>v0.1.35</strong> 修复，请升级到最新版再试。</p>
+          </div>
+        </details>
+
+        <details class="faq">
+          <summary>升级会不会丢掉我打出来的词？</summary>
+          <div class="a">
+            <p>不会。自动学习的用户词库在升级安装时不被覆盖；不放心的话，可以先在「设置 → 用户词典」里导出一份备份，升级后再导入。</p>
+          </div>
+        </details>
+      </div>
+    </section>
+
+    <!-- 6 更新日志 -->
+    <section id="changelog" aria-labelledby="changelog-h">
+      <div class="card">
+        <h2 class="sec" id="changelog-h">更新日志</h2>
+        <p class="sec-sub">最近几个版本的主要改动。完整发布说明与各版本下载见 GitHub Releases；落地页上也有一份更新日志时间线。</p>
+        <div class="rows versions">
+          <div class="row">
+            <span class="k">v0.1.39<span class="tag" style="display:inline-block;margin-left:8px;padding:1px 9px;border-radius:999px;font-size:.76rem;font-weight:700;background:var(--accent-fill);color:var(--accent-strong)">最新版</span></span>
+            <span class="v">修复远程桌面 / 串流应用里退格被吞，改用 <code>deleteSurroundingText</code> 兜底。</span>
+            <span class="date">2026 年 12 月 6 日</span>
+          </div>
+          <div class="row">
+            <span class="k">v0.1.38</span>
+            <span class="v">诊断版：只改日志、不改按键行为，为排查串流应用回车 / 退格失效留现场。</span>
+            <span class="date">2026 年 12 月 6 日</span>
+          </div>
+          <div class="row">
+            <span class="k">v0.1.37</span>
+            <span class="v">修复「启用输入法即崩」；合并上游 Trime 的 127 个提交；剪贴板建议条限次。</span>
+            <span class="date">2026 年 12 月 6 日</span>
+          </div>
+          <div class="row">
+            <span class="k">v0.1.36</span>
+            <span class="v">项目更名 Azusa，输入界面重做为玻璃键面；回车键文案按输入框自动切换。</span>
+            <span class="date">2026 年 12 月 6 日</span>
+          </div>
+          <div class="row">
+            <span class="k">v0.1.35</span>
+            <span class="v">修复 AI 联想候选一直不显示，模糊音、本地联想、AI 联想一并恢复。</span>
+            <span class="date">2026 年 12 月 5 日</span>
+          </div>
+        </div>
+        <div class="btn-row">
+          <a class="btn primary" href="https://github.com/BYDXDM/Azusa/releases">GitHub Releases（全部版本）</a>
+          <a class="btn" href="https://bydxdm.github.io/Azusa/">落地页更新日志</a>
+        </div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<footer>
+  <span>Azusa — 基于 Trime / Rime 的 Android 拼音输入法，GPL-3.0 开源。</span>
+  <a href="https://bydxdm.github.io/Azusa/">落地页</a>
+  <a href="https://github.com/BYDXDM/Azusa">GitHub 仓库</a>
+  <a href="https://github.com/BYDXDM/Azusa/releases">下载</a>
+</footer>
+
+<script>
+(function(){
+  var toggle = document.getElementById('tocToggle');
+  var toc = document.getElementById('toc');
+  toggle.addEventListener('click', function(){
+    var open = toc.classList.toggle('open');
+    toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+  });
+  toc.addEventListener('click', function(e){
+    if (e.target.closest('a') && window.innerWidth <= 880){
+      toc.classList.remove('open');
+      toggle.setAttribute('aria-expanded','false');
+    }
+  });
+
+  var links = Array.prototype.slice.call(toc.querySelectorAll('a[href^="#"]'));
+  var map = {};
+  links.forEach(function(a){ map[a.getAttribute('href').slice(1)] = a; });
+  if ('IntersectionObserver' in window){
+    var current = null;
+    var io = new IntersectionObserver(function(entries){
+      entries.forEach(function(en){
+        if (en.isIntersecting){
+          if (current) current.classList.remove('active');
+          current = map[en.target.id] || null;
+          if (current) current.classList.add('active');
+        }
+      });
+    }, { rootMargin: '-25% 0px -65% 0px' });
+    Object.keys(map).forEach(function(id){
+      var el = document.getElementById(id);
+      if (el) io.observe(el);
+    });
+  }
+})();
+</script>
+</body>
+</html>
