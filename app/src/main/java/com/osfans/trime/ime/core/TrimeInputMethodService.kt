@@ -490,26 +490,15 @@ open class TrimeInputMethodService : LifecycleInputMethodService() {
                                     } else {
                                         null
                                     }
-                                    // 光标和文本都读不回来，说明目标 App 没给校验手段。这类正是
-                                    // 远程桌面/串流（如 UU 远程）的转发输入框：它们收下按键事件
-                                    // （sendKeyEvent 返回 true）却什么都不做。此时发按键是空转，
-                                    // 直接走文本接口——commitText 能正常上屏，说明同类接口可用。
-                                    val backspaceVerifiable = cursorBefore >= 0 || textBefore != null
-                                    if (checkBackspace && !backspaceVerifiable) {
-                                        Timber.i("backspace: not verifiable -> deleteSurroundingText")
+                                    // 无修饰键的退格一律先走文本接口。
+                                    // 远程桌面/串流（如 UU 远程）的转发输入框会收下真实按键事件
+                                    // 却不执行，而 sendKeyEvent 照样返回 true——「投递成功」在
+                                    // 这类 App 上没有意义，只能以文本接口为准。commitText 能把
+                                    // 中英文正常上屏，说明同一类接口是可用的。
+                                    // 能读回状态的 App 再校验一次，没删掉就补发真实按键。
+                                    if (checkBackspace) {
                                         ic?.deleteSurroundingText(1, 0)
-                                    } else {
-                                        val delivered =
-                                            sendDownUpKeyEvent(
-                                                keyCode,
-                                                it.modifiers.metaState or meta(
-                                                    alt = it.modifiers.alt,
-                                                    shift = it.modifiers.shift,
-                                                    ctrl = it.modifiers.ctrl,
-                                                    meta = it.modifiers.meta,
-                                                ),
-                                            )
-                                        if (checkBackspace) {
+                                        if (cursorBefore >= 0 || textBefore != null) {
                                             val cursorAfter = if (cursorBefore >= 0) cursorPosition(ic) else -1
                                             val textAfter = if (textBefore != null) {
                                                 ic?.getTextBeforeCursor(1, 0)?.toString()
@@ -521,18 +510,32 @@ open class TrimeInputMethodService : LifecycleInputMethodService() {
                                                 textBefore != null -> textAfter != null && textAfter != textBefore
                                                 else -> false
                                             }
-                                            if (!delivered || !deleted) {
+                                            if (!deleted) {
                                                 Timber.i(
-                                                    "backspace: fallback to deleteSurroundingText" +
-                                                        " delivered=$delivered deleted=$deleted" +
+                                                    "backspace: text delete missed -> raw KEYCODE_DEL" +
                                                         " cursor=$cursorBefore->$cursorAfter",
                                                 )
-                                                ic?.deleteSurroundingText(1, 0)
-                                            } else {
-                                                // 正常路径，正式版不刷日志。
-                                                Timber.d("backspace: handled by app cursor=$cursorBefore->$cursorAfter")
+                                                sendDownUpKeyEvent(
+                                                    keyCode,
+                                                    it.modifiers.metaState or meta(
+                                                        alt = it.modifiers.alt,
+                                                        shift = it.modifiers.shift,
+                                                        ctrl = it.modifiers.ctrl,
+                                                        meta = it.modifiers.meta,
+                                                    ),
+                                                )
                                             }
                                         }
+                                    } else {
+                                        sendDownUpKeyEvent(
+                                            keyCode,
+                                            it.modifiers.metaState or meta(
+                                                alt = it.modifiers.alt,
+                                                shift = it.modifiers.shift,
+                                                ctrl = it.modifiers.ctrl,
+                                                meta = it.modifiers.meta,
+                                            ),
+                                        )
                                     }
                                     if (it.modifiers.ctrl && keyCode == KeyEvent.KEYCODE_C) clearTextSelection()
                                 } else {
