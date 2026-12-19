@@ -62,14 +62,20 @@ else ic?.deleteSurroundingText(1, 0)           // 串流转发框走文本
 ### 3. 回车发不出去
 
 **原因**：`performEditorAction` 同样返回 `true` 却不执行，代码据此认为「App 接住了
-动作」而不回退真实 Enter；点击后 `EditorInfo` 还会被刷新，键面从「下一项」回落成
-「换行」，再按只发 raw ENTER。
+动作」而不回退真实 Enter。
 
-**改法**：读不回状态时直接发真实 Enter，不再走动作派发。
+**注意**：UU 远程的转发输入框是**能读回文本**的（真机 `dumpsys input_method`：
+`inputType=0x80001`＝TEXT|NO_SUGGESTIONS，`imeOptions=0x4000004`＝IME_ACTION_SEND|
+IME_FLAG_NAVIGATE_PREVIOUS，`actionId=0 actionLabel=null`，一个 1×1 的隐藏 EditText）。
+所以「读不回状态」那条判据抓不到它——关掉开关后串流照样发不出去。
+
+**改法（2026-12-19）**：对 `IME_ACTION_SEND` 做**效果校验**（`dispatchSendAction`）：
+动作前后各读一次 `getTextBeforeCursor(1, 0)`，文本一字未变就说明动作被吞，改发真实
+Enter。常规聊天 App 发送后会清空输入框，文本变了就不会回退。
 
 **兜底开关**：设置里的「回车键直接发真实 Enter」（`returnKeyAsEnter`）会跳过全部
-判断直接发 raw ENTER。串流 App 上如果连真实 Enter 都不认，就只剩这一条路，
-需要从远端侧解决。
+判断直接发 raw ENTER，**它是全局的**：开着会让正常聊天 App 也收到真实 Enter，
+于是发送退化成换行。平时应关着，只在上述自动判据都失效时临时打开。
 
 ---
 
