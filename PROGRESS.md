@@ -578,5 +578,6 @@ d（Finding 顺序）均未发现缺陷；c 指出第一版判据 `target.starts
 - 用户于推送后说「本地编译就行」→ **不再等/重跑远端 CI，也不触发 workflow_dispatch 发布**；本地编译通过即验收。
 - 此前本地证据：`:app:testDebugUnitTest` 54 XML / **565 用例 / 0 失败 / 0 错误 / 0 跳过**（11:35:51，含 `EnglishSuggestionTest`）；LF 干净克隆 `spotlessCheck` **BUILD SUCCESSFUL in 47s**（11:55:13）。
 - 日志：`%TEMP%\azusa_main_spotless.log`、`%TEMP%\azusa_main_assemble.log`、`%TEMP%\azusa_lf_spotless.log`；LF 校验树 `D:\ai\work\_azusa_lf_check`（临时，可删）。
-- 仍未做（本次不需要）：远端 CI 新 run 的等待与结果确认、release 发布（原任务书截断处，见 BLOCKED.md #1）。
+- 远端 CI 旁证：`e89f158` 的推送触发了 run 94（11:59:31 创建）。12:04:01 查得 step 10 `Check code style` = **success**、step 11 `Run unit tests` = **success**、step 13 `Build debug APK` = in_progress；用户说「本地编译就行」，所以没有继续等它跑完，也没有触发 workflow_dispatch 发布（原任务书截断处，见 BLOCKED.md #1）。
+- 本地领先 origin 1 个 docs 提交 `fbddd8d`（本次收尾记录），没有再推，避免打断正在跑的 run 94。
 
