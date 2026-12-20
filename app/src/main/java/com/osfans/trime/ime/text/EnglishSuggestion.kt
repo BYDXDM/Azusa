@@ -22,11 +22,14 @@ object EnglishSuggestion {
 
     /** 按词频排序的英文词表（小写）。 */
     @Volatile private var words: List<String> = emptyList()
+
     @Volatile private var loaded = false
 
     // ascii_mode 的切换在 Rime 线程，前缀与候选在主线程读写，状态字段用 @Volatile 保证可见性。
     @Volatile private var asciiMode = false
+
     @Volatile private var prefix = ""
+
     @Volatile private var suggestions: List<String> = emptyList()
 
     /** 刚补全过一个词，下一个词边界之前不再给联想。 */
@@ -103,27 +106,24 @@ object EnglishSuggestion {
     }
 
     /** 英文联想候选生效时，用联想的候选替换 Rime 给出的（空）候选列表。 */
-    fun overrideBulk(data: Candidates.Bulk): Candidates.Bulk =
-        if (suggestions.isEmpty()) {
-            data
-        } else {
-            Candidates.Bulk(total = suggestions.size, highlighted = -1, candidates = protos())
-        }
+    fun overrideBulk(data: Candidates.Bulk): Candidates.Bulk = if (suggestions.isEmpty()) {
+        data
+    } else {
+        Candidates.Bulk(total = suggestions.size, highlighted = -1, candidates = protos())
+    }
 
-    fun overridePaged(data: Candidates.Paged): Candidates.Paged =
-        if (suggestions.isEmpty()) {
-            data
-        } else {
-            Candidates.Paged(
-                hasPrevPage = false,
-                hasNextPage = false,
-                highlighted = -1,
-                candidates = protos(),
-            )
-        }
+    fun overridePaged(data: Candidates.Paged): Candidates.Paged = if (suggestions.isEmpty()) {
+        data
+    } else {
+        Candidates.Paged(
+            hasPrevPage = false,
+            hasNextPage = false,
+            highlighted = -1,
+            candidates = protos(),
+        )
+    }
 
-    private fun protos(): Array<CandidateProto> =
-        suggestions.map { word -> CandidateProto(text = word, comment = "", label = "") }.toTypedArray()
+    private fun protos(): Array<CandidateProto> = suggestions.map { word -> CandidateProto(text = word, comment = "", label = "") }.toTypedArray()
 
     private fun clearPrefix(): Boolean {
         prefix = ""

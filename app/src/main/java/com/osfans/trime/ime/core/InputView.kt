@@ -37,7 +37,6 @@ import com.osfans.trime.ime.keyboard.CursorLoupeUi
 import com.osfans.trime.ime.keyboard.FloatingKeyboardDelegate
 import com.osfans.trime.ime.keyboard.FloatingKeyboardGeometry
 import com.osfans.trime.ime.keyboard.KeyboardPage
-import com.osfans.trime.ime.text.EnglishSuggestion
 import com.osfans.trime.ime.keyboard.KeyboardPrefs.isLandscapeMode
 import com.osfans.trime.ime.keyboard.TrackpadUi
 import com.osfans.trime.ime.page.InputHost
@@ -48,6 +47,7 @@ import com.osfans.trime.ime.page.InputRoute
 import com.osfans.trime.ime.page.TrimeInputPageFactory
 import com.osfans.trime.ime.popup.PopupDelegate
 import com.osfans.trime.ime.symbol.LiquidPage
+import com.osfans.trime.ime.text.EnglishSuggestion
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import org.kodein.di.DI
