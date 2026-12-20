@@ -98,3 +98,31 @@ JVM 单测加载不了 librime，任务 1 的修复只能靠静态推理 + 现�
 
 若你希望「未知别名也算断链」之外的另一种口径（例如 `select` 出现在非 EISU 的 send 上也报「这个 select 被忽略」），
 那是另一个 Finding 代码的事，本次没做。
+
+---
+
+# BLOCKED — CI「Check code style」修复（2026-12-20，develop @ fcb78cc）
+
+> 以上为 2026-12-12 那次任务的记录（已在 a0bde79 交付）；以下是本次任务。
+
+## 1. 【任务书原文截断，按目标推断】推送与发布的后半句看不到
+
+**事实**：本会话收到的任务书（goal objective / `command/run` 原文）共 723 字符，最后一句停在：
+
+    - 推送与发布 → 修完推 `origin/develop`（`git -c http.proxy=http://127.0.0.1:7890 push
+
+后面没有了。我没有办法问人，所以按已经写明的目标句执行：「干完之后：CI 能自动出包，这次的修复经得起复跑」「CI 不绿就没有可下载的新 release 包」。
+
+**我推断并执行的做法**：
+1. 修完后推 `origin/develop`（用任务书给的 `git -c http.proxy=http://127.0.0.1:7890 push origin develop`）；
+2. 等 push 触发的 CI run 全绿（Check code style、单测、Build debug APK、Upload artifact）；
+3. 再按仓库既有做法（上一个 release = run 88：`workflow_dispatch` + `variant=release` + `publish_release=true` → v0.1.88）手动触发一次同样的发布流程，得到可下载的新 release 包。
+
+**若你的本意不是发布**：第 3 步只是多了一个 GitHub Release + 一个 run，不动代码/配置；告诉我即可停止，Release 可在 GitHub 页面删掉。
+
+## 2. 【不是代码缺陷，已记录】run 93 的红是 GitHub runner 侧 Maven Central 429
+
+- run 91（`39abda8`）、run 92（`9a89b01`）的 `spotlessKotlinCheck` 违规确实存在，已在 `fcb78cc` 用 `spotlessApply` 修掉（改 `InputView.kt` 的 import 顺序与 `EnglishSuggestion.kt` 的换行/空行）。
+- run 93（`fcb78cc`）失败在同一个步骤名「Check code style」，但日志是 Gradle 配置阶段 `Error resolving plugin [id: 'com.android.application', version: '9.4.1']` → `Received status code 429 from server: Too Many Requests`（repo.maven.apache.org），**spotlessCheck 根本没执行**，不是格式问题。
+- 本地 LF 干净克隆上 `./gradlew spotlessCheck` → BUILD SUCCESSFUL；本地 `:app:testDebugUnitTest` 565 例 / 0 失败 / 0 跳过。所以这次不需要、也没有改任何源码/构建配置。
+- 这类 429 是 runner 下载依赖时的临时限流，只能重新触发 CI 验证（不通过改 workflow/缓存或容忍失败来「绕过」）。
