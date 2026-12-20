@@ -578,6 +578,19 @@ d（Finding 顺序）均未发现缺陷；c 指出第一版判据 `target.starts
 - 用户于推送后说「本地编译就行」→ **不再等/重跑远端 CI，也不触发 workflow_dispatch 发布**；本地编译通过即验收。
 - 此前本地证据：`:app:testDebugUnitTest` 54 XML / **565 用例 / 0 失败 / 0 错误 / 0 跳过**（11:35:51，含 `EnglishSuggestionTest`）；LF 干净克隆 `spotlessCheck` **BUILD SUCCESSFUL in 47s**（11:55:13）。
 - 日志：`%TEMP%\azusa_main_spotless.log`、`%TEMP%\azusa_main_assemble.log`、`%TEMP%\azusa_lf_spotless.log`；LF 校验树 `D:\ai\work\_azusa_lf_check`（临时，可删）。
-- 远端 CI 旁证：`e89f158` 的推送触发了 run 94（11:59:31 创建）。12:04:01 查得 step 10 `Check code style` = **success**、step 11 `Run unit tests` = **success**、step 13 `Build debug APK` = in_progress；用户说「本地编译就行」，所以没有继续等它跑完，也没有触发 workflow_dispatch 发布（原任务书截断处，见 BLOCKED.md #1）。
-- 本地领先 origin 1 个 docs 提交 `fbddd8d`（本次收尾记录），没有再推，避免打断正在跑的 run 94。
+- 远端 CI 结果（12:48 复查）：`e89f158` 的 run 94 **completed / success** —— step 10 `Check code style`、11 `Run unit tests`、13 `Build debug APK`、17 `Upload APK artifact` 全绿（artifact `myime-apk-debug`，32,884,128 B）；step 14/15 与 publish job 是 push 触发时的设计性 skipped。12:04 那次只是还没跑完，不是失败。
+- 本地领先 origin 2 个 docs 提交（`fbddd8d`、`edeae5d`）；用户说「本地编译就行」后没有再推。
+
+## 真机安装（12:41–12:49，用户「推到手机」→「怎么不是签名包？」）
+- 第一次装错：把 12:02 编的 **debug 包**（`trime-arm64-v8a-debug.apk`，包名 `com.osfans.trime.debug`，debug 签名）用 `pm install -r -d` 装上去了；用户指出「怎么不是签名包？」后**立即 `pm uninstall com.osfans.trime.debug` 卸掉**（`pm list packages` 确认只剩 `com.osfans.trime`）。默认输入法全程没动（一直是 release 的 `com.osfans.trime`）。
+- 改出**签名 release 包**并在同仓验证：
+  - `.\gradlew.bat --no-daemon --console=plain :app:assembleRelease -PbuildABI=arm64-v8a` → **BUILD SUCCESSFUL in 6m 31s**（62 actionable tasks：12 executed, 50 up-to-date）。
+  - 产物 `app/build/outputs/apk/release/trime-arm64-v8a-release.apk`，**21,957,142 B**（12:47:48），SHA256 `CD04AF18A6DEFBC2A93EDBD4B8E1B476BF6E1CC2C4528A452B74ED4AEC9331C3`。
+  - `apksigner verify --print-certs` → `Signer #1 certificate DN: CN=BYDXDM trime, OU=trime, O=BYDXDM, L=CN, ST=CN, C=CN`，证书 SHA-256 `b7cc9bb174bb17eadb476f17c4fb81f4fd19ea055cac6d3b9abf02faad7ca3e2`（与手机原先装的 release 同一证书）。
+  - `aapt2 dump badging` → `package: name='com.osfans.trime' versionCode='20270101' versionName='3.3.14'`。
+- 装机走华为免点确认路线（`adb_install_need_confirm=1`，HANDOFF-20261128 §4 的 push + `pm install`）：
+  - `adb push ... /data/local/tmp/trime-release.apk` → `adb shell pm install -r -d /data/local/tmp/trime-release.apk` → **Success**（12:48:59）。
+  - 设备 `pm path com.osfans.trime` → `/data/app/~~qYig8PDULjSV6VClJlroZg==/com.osfans.trime-3RnbLksBXzIiptBvHE8Egg==/base.apk`；设备上 `sha256sum` = `cd04af18…9331c3`，**与本地 release 包逐字节一致**。
+  - `dumpsys package`：`lastUpdateTime=2026-12-20 12:48:59`；`settings get secure default_input_method` 仍是 `com.osfans.trime/.ime.core.TrimeInputMethodService`。
+  - `/data/local/tmp/trime-release.apk` 已删。
 

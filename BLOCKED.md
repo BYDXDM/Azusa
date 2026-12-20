@@ -115,8 +115,8 @@ JVM 单测加载不了 librime，任务 1 的修复只能靠静态推理 + 现�
 
 **我推断并执行的做法**：
 1. 修完后推 `origin/develop`（用任务书给的 `git -c http.proxy=http://127.0.0.1:7890 push origin develop`）——已做，`e89f158` 推送成功；
-2. 等 push 触发的 CI run 全绿——**未做**：用户随后明确说「本地编译就行」，验收改为本地编译（`spotlessCheck` + `:app:assembleDebug -PbuildABI=arm64-v8a` 均 BUILD SUCCESSFUL，见 PROGRESS.md）；
-3. 按仓库既有做法（上一个 release = run 88：`workflow_dispatch` + `variant=release` + `publish_release=true` → v0.1.88）手动触发一次发布流程——**未做**，同样因为「本地编译就行」；没有触发 workflow_dispatch，也没有创建新的 Release。
+2. 等 push 触发的 CI run 全绿——**已确认**：`e89f158` 的 run 94 = completed/success（Check code style、Run unit tests、Build debug APK、Upload APK artifact 全绿，artifact `myime-apk-debug` 32,884,128 B）。用户中途说「本地编译就行」，所以没有继续等，但 12:48 复查时它已经全绿；
+3. 按仓库既有做法（上一个 release = run 88：`workflow_dispatch` + `variant=release` + `publish_release=true` → v0.1.88）手动触发一次发布流程——**未做**：没有触发 workflow_dispatch，也没有在 GitHub 上创建新 Release。改成**本地编签名 release 包装手机**（`assembleRelease -PbuildABI=arm64-v8a` → `trime-arm64-v8a-release.apk` 21,957,142 B，签名证书 `CN=BYDXDM trime`，`pm install -r -d` Success，设备上 base.apk 的 SHA256 与本地一致；见 PROGRESS.md 末节）。
 
 **若之后还想出 release 包**：在 GitHub Actions 页对 `Build Fork APK` 点 Run workflow，选 `variant=release`、`publish_release=true` 即可（上一次 run 88 就是这样出的 v0.1.88）。
 
