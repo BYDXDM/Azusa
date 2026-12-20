@@ -30,6 +30,7 @@ import com.osfans.trime.ime.candidates.popup.PagedCandidatesUi
 import com.osfans.trime.ime.core.BaseInputView
 import com.osfans.trime.ime.core.TouchEventReceiverWindow
 import com.osfans.trime.ime.core.TrimeInputMethodService
+import com.osfans.trime.ime.text.EnglishSuggestion
 import splitties.dimensions.dp
 import splitties.views.dsl.constraintlayout.below
 import splitties.views.dsl.constraintlayout.bottomOfParent
@@ -99,7 +100,12 @@ class CandidatesView(
         PagedCandidatesUi(
             ctx,
             scope,
-            onCandidateClick = { index -> rime.launchOnReady { it.selectCandidate(index, global = false) } },
+            onCandidateClick = { index ->
+                // 英文联想候选：把补全的后缀上屏，不走 librime 选词。
+                if (!service.completeEnglishSuggestion(index)) {
+                    rime.launchOnReady { it.selectCandidate(index, global = false) }
+                }
+            },
             onCandidateAction = { index, text, view ->
                 AiCandidateMenus.showCandidateLongPress(this@CandidatesView, index, text, view, global = false)
             },
@@ -119,7 +125,7 @@ class CandidatesView(
             }
 
             is RimeMessage.PagedCandidatesMessage -> {
-                candidates = it.data
+                candidates = EnglishSuggestion.overridePaged(it.data)
                 updateUi()
             }
 

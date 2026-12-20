@@ -11,6 +11,7 @@ import com.osfans.trime.core.CandidateProto
 import com.osfans.trime.daemon.RimeConnection
 import com.osfans.trime.data.userdict.BlacklistStore
 import com.osfans.trime.ime.candidates.CandidateGlyphFilter
+import com.osfans.trime.ime.text.EnglishSuggestion
 import timber.log.Timber
 
 /** 展开面板里的一项：候选本体 + 它在 librime 原始候选列表里的下标。 */
@@ -95,6 +96,15 @@ class CandidatesPagingSource(
     val offset: Int,
 ) : PagingSource<Int, IndexedCandidate>() {
     override suspend fun load(params: LoadParams<Int>): LoadResult<Int, IndexedCandidate> {
+        // 英文联想生效时，展开页显示联想的候选，不去读 librime（它此时没有候选）。
+        val english = EnglishSuggestion.current()
+        if (english.isNotEmpty()) {
+            val items =
+                english.mapIndexed { index, word ->
+                    IndexedCandidate(index, CandidateProto(text = word, comment = "", label = ""))
+                }
+            return LoadResult.Page(items, null, null)
+        }
         val blacklist = BlacklistStore.words()
         val page = rime.runOnReady {
             readCandidatesAtomically { fetch ->

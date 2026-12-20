@@ -6,13 +6,13 @@
 package com.osfans.trime.core
 
 import com.osfans.trime.BuildConfig
-import com.osfans.trime.ai.AutoLearnEnglish
 import com.osfans.trime.core.data.DataManager
 import com.osfans.trime.core.data.UserDataManager
 import com.osfans.trime.data.opencc.OpenCCDictManager
 import com.osfans.trime.data.prefs.AppPrefs
 import com.osfans.trime.ime.core.InlinePreeditMode
 import com.osfans.trime.ime.text.EnglishCorrector
+import com.osfans.trime.ime.text.EnglishSuggestion
 import com.osfans.trime.util.appContext
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -252,6 +252,10 @@ class Rime :
         changeRimeCandidatePage(backward).also { emitResponse() }
     }
 
+    override suspend fun refreshCandidates() = withRimeContext {
+        emitResponse()
+    }
+
     override suspend fun moveCursorPos(position: Int) = withRimeContext {
         setRimeCaretPos(position)
         emitResponse()
@@ -489,9 +493,6 @@ class Rime :
         val handled = processRimeKey(value, modifiers)
         emitResponse()
         if (!handled && forwardToClient) {
-            // 英文模式下 librime 不处理字母键，按键直接转给客户端插入，
-            // 既不经过 commitText 也不产生 CommitTextMessage，只能在这里记录。
-            AutoLearnEnglish.onKey(value)
             handleRimeMessage(
                 10, // RimeMessage.MessageType.Key,
                 arrayOf(value, modifiers, isVirtual),
@@ -561,6 +562,7 @@ class Rime :
                     // 这里跟着 ascii_mode 走，是唯一可靠的同步点：
                     // 用户按中英切换键时 Rime 必然发 OptionMessage。
                     EnglishCorrector.enabled = status.isAsciiMode
+                    EnglishSuggestion.setAsciiMode(status.isAsciiMode)
                 }
             }
 

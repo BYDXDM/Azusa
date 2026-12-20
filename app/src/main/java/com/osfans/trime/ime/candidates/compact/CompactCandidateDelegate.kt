@@ -105,6 +105,8 @@ class CompactCandidateDelegate(override val di: DI) :
                 // 候选栏过滤掉了缺字形的条目，显示位置不再等于 librime 下标。
                 // 这里用 apply 的接收者（适配器本身），不能写 `adapter.`——那会递归引用本属性。
                 val index = originalIndex(position)
+                // 英文联想候选：把补全的后缀上屏，不走 librime 选词。
+                if (inputView.service.completeEnglishSuggestion(index)) return@setOnItemClickListener
                 rime.launchOnReady { it.selectCandidate(index, global = true) }
             }
             setOnItemLongClickListener { _, view, position ->

@@ -506,6 +506,8 @@ class CommonKeyboardActionListener(override val di: DI) : DIAware {
 
             private fun handleSelectCandidate(arg: String) {
                 val index = arg.toIntOrNull() ?: return
+                // 英文联想候选：把补全的后缀上屏，不走 librime 选词。
+                if (service.completeEnglishSuggestion(index)) return
                 rime.launchOnReady { api ->
                     service.lifecycleScope.launch {
                         api.selectCandidate(index, false)

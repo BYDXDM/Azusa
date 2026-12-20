@@ -244,7 +244,10 @@ abstract class BaseUnrolledCandidatePage(di: DI) :
     fun bindCandidateUiViewHolder(holder: CandidateViewHolder) {
         holder.itemView.run {
             setOnClickListener { _ ->
-                rime.launchOnReady { it.selectCandidate(holder.idx, global = true) }
+                // 英文联想候选：把补全的后缀上屏，不走 librime 选词。
+                if (!service.completeEnglishSuggestion(holder.idx)) {
+                    rime.launchOnReady { it.selectCandidate(holder.idx, global = true) }
+                }
                 // Leaving from inside click dispatch would remove this view tree
                 // while it is still delivering the event.
                 holder.itemView.post { navigator.resetTo(InputRoute.Keyboard) }

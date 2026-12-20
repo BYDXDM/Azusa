@@ -76,6 +76,9 @@ interface RimeApi {
 
     suspend fun changeCandidatePage(backward: Boolean): Boolean
 
+    /** 重新读取一次 Rime 的响应并广播出去（不改输入状态）。 */
+    suspend fun refreshCandidates()
+
     suspend fun moveCursorPos(position: Int)
 
     suspend fun availableSchemata(): Array<SchemaItem>

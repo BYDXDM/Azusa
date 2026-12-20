@@ -1,4 +1,4 @@
-﻿/*
+/*
  * SPDX-FileCopyrightText: 2015 - 2025 Rime community
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
@@ -37,6 +37,7 @@ import com.osfans.trime.ime.keyboard.CursorLoupeUi
 import com.osfans.trime.ime.keyboard.FloatingKeyboardDelegate
 import com.osfans.trime.ime.keyboard.FloatingKeyboardGeometry
 import com.osfans.trime.ime.keyboard.KeyboardPage
+import com.osfans.trime.ime.text.EnglishSuggestion
 import com.osfans.trime.ime.keyboard.KeyboardPrefs.isLandscapeMode
 import com.osfans.trime.ime.keyboard.TrackpadUi
 import com.osfans.trime.ime.page.InputHost
@@ -537,7 +538,7 @@ class InputView(
             }
 
             is RimeMessage.BulkCandidatesMessage -> {
-                broadcaster.onCandidateListUpdate(it.data)
+                broadcaster.onCandidateListUpdate(EnglishSuggestion.overrideBulk(it.data))
             }
 
             else -> {}

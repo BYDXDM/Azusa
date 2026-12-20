@@ -41,7 +41,6 @@ import com.osfans.trime.ai.AiPredictionController
 import com.osfans.trime.ai.AiTextActions
 import com.osfans.trime.ai.AiWritingGateway
 import com.osfans.trime.ai.AiWritingPrefs
-import com.osfans.trime.ai.AutoLearnEnglish
 import com.osfans.trime.api.LocalApiServer
 import com.osfans.trime.core.KeyModifiers
 import com.osfans.trime.core.KeyValue
@@ -63,6 +62,7 @@ import com.osfans.trime.ime.feedback.InputFeedbackManager
 import com.osfans.trime.ime.text.CorrectionPolicy
 import com.osfans.trime.ime.text.EnglishCorrector
 import com.osfans.trime.ime.text.EnglishInputBuffer
+import com.osfans.trime.ime.text.EnglishSuggestion
 import com.osfans.trime.ime.voice.VoiceInputController
 import com.osfans.trime.ime.voice.VoicePermission
 import com.osfans.trime.ime.voice.VoiceStartResult
@@ -375,6 +375,7 @@ open class TrimeInputMethodService : LifecycleInputMethodService() {
 
     override fun onCreate() {
         rime = RimeDaemon.connect(javaClass.name)
+        EnglishSuggestion.ensureLoaded(this)
         lifecycleScope.launch {
             jobs.consumeEach { it.join() }
         }
@@ -497,6 +498,9 @@ open class TrimeInputMethodService : LifecycleInputMethodService() {
                                     // ⚠ 不能「先删再校验、没删掉就补按键」：deleteSurroundingText
                                     // 跨进程是异步的，紧接着读到的还是旧状态，会被误判成没删掉，
                                     // 于是又补一次按键——一次退格删掉两个字符。
+                                    if (checkBackspace && EnglishSuggestion.onBackspace()) {
+                                        refreshEnglishCandidates()
+                                    }
                                     if (checkBackspace) {
                                         if (cursorBefore >= 0 || textBefore != null) {
                                             sendDownUpKeyEvent(
@@ -560,6 +564,7 @@ open class TrimeInputMethodService : LifecycleInputMethodService() {
                                 // 走文本接口。release 事件不再重复处理。
                                 if (keyCode == KeyEvent.KEYCODE_DEL && it.modifiers.metaState == 0) {
                                     if (!it.modifiers.release) {
+                                        if (EnglishSuggestion.onBackspace()) refreshEnglishCandidates()
                                         val delIc = currentInputConnection
                                         if (delIc?.getTextBeforeCursor(1, 0) != null) {
                                             sendDownKeyEvent(
@@ -739,6 +744,10 @@ open class TrimeInputMethodService : LifecycleInputMethodService() {
     }
 
     private fun handleReturnKey() {
+        // 回车结束当前英文词：清掉英文联想的前缀与候选。
+        val hadSuggestions = EnglishSuggestion.isActive
+        EnglishSuggestion.reset()
+        if (hadSuggestions) refreshEnglishCandidates()
         // 用户显式开启「回车键直接发真实 Enter」时优先。远程桌面/串流类应用
         // （如 uu远程）不实现 onEditorAction，派发 IME 动作只会静默失败：
         // 键面有反应、远端收不到，表现为「按了发送什么都没发生」。
@@ -1078,6 +1087,7 @@ open class TrimeInputMethodService : LifecycleInputMethodService() {
         // 进入编辑框先丢弃上一个编辑框残留的缓冲，**不 flush**：
         // 一 flush 就会把 A 编辑框里打了一半的词改写进 B（跨框误改）。
         englishBuffer.clear()
+        EnglishSuggestion.reset()
         // 纠错许可随编辑框走：密码、可见密码、Web/数字密码及禁止建议的字段一律关闭。
         EnglishCorrector.inputAllowsCorrection =
             CorrectionPolicy.allowsCorrection(attribute.inputType, attribute.imeOptions)
@@ -1138,6 +1148,7 @@ open class TrimeInputMethodService : LifecycleInputMethodService() {
         // 切换输入目标：丢掉上一个编辑框残留的英文缓冲，
         // 否则 A 应用里打了一半的词会跑到 B 应用里去纠错。
         englishBuffer.clear()
+        EnglishSuggestion.reset()
         EnglishCorrector.inputAllowsCorrection =
             CorrectionPolicy.allowsCorrection(attribute.inputType, attribute.imeOptions)
         postRimeJob {
@@ -1145,6 +1156,7 @@ open class TrimeInputMethodService : LifecycleInputMethodService() {
             // 覆盖"进入输入框时已经是英文模式"的场景：
             // 此时不会触发 OptionMessage，得主动查一次。
             EnglishCorrector.enabled = statusCached.isAsciiMode
+            EnglishSuggestion.setAsciiMode(statusCached.isAsciiMode)
         }
         val (useVirtualKeyboard, useCandidatesView) =
             inputDeviceManager.evaluateOnStartInputView(attribute, this)
@@ -1237,15 +1249,34 @@ open class TrimeInputMethodService : LifecycleInputMethodService() {
         // 每日字数统计：commitText 是所有上屏文本的唯一收口点
         // （拼音候选、直接上屏的标点、成对符号都从这里过）。
         TypedCharCounter.record(this, text)
-        // 纯英文词自动记进 custom_phrase.txt（下次部署生效）。
-        // 必须挂在 commitText 上：ascii_composer 直接上屏的英文不走 CommitTextMessage。
-        AutoLearnEnglish.onCommit(text)
         InputFeedbackManager.textCommitSpeak(text)
         // 符号面板里「, . ? !」这类键在主题里是 send 值，会被解析成 10000+ 的符号码
         // （KeyAction.kt:210-216 只填 code、text 留空），既不进 onText 也不是标准键码，
         // 两条返回钩子都到不了。commitText 是所有上屏文本的唯一收口点，这里补一次；
         // 非符号页时 returnFromSymbolsAfterCommit 的守卫直接返回 false。
         inputView?.returnFromSymbolsAfterCommit(text)
+        // 英文联想：按已上屏的字母累积前缀；候选列表变了就刷新候选栏。
+        if (EnglishSuggestion.onCommitted(text)) refreshEnglishCandidates()
+    }
+
+    /** 刷新候选栏（英文联想候选在 UI 侧替换 Rime 给出的候选列表）。 */
+    private fun refreshEnglishCandidates() {
+        rime.runIfReady { refreshCandidates() }
+    }
+
+    /**
+     * 英文联想候选被点击：把补全的后缀补上屏。返回 true 表示这次点击是英文联想候选。
+     */
+    fun completeEnglishSuggestion(index: Int): Boolean {
+        val suffix = EnglishSuggestion.pick(index) ?: return false
+        val ic = currentInputConnection ?: return false
+        ic.commitText(suffix, 1)
+        lastCommittedText = suffix
+        TypedCharCounter.record(this, suffix)
+        // 纠错缓冲里还留着已输入的前缀字母；补全后这个词已经完整，清掉免得词边界时误改。
+        englishBuffer.clear()
+        refreshEnglishCandidates()
+        return true
     }
 
     /**
