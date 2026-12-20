@@ -114,11 +114,11 @@ JVM 单测加载不了 librime，任务 1 的修复只能靠静态推理 + 现�
 后面没有了。我没有办法问人，所以按已经写明的目标句执行：「干完之后：CI 能自动出包，这次的修复经得起复跑」「CI 不绿就没有可下载的新 release 包」。
 
 **我推断并执行的做法**：
-1. 修完后推 `origin/develop`（用任务书给的 `git -c http.proxy=http://127.0.0.1:7890 push origin develop`）；
-2. 等 push 触发的 CI run 全绿（Check code style、单测、Build debug APK、Upload artifact）；
-3. 再按仓库既有做法（上一个 release = run 88：`workflow_dispatch` + `variant=release` + `publish_release=true` → v0.1.88）手动触发一次同样的发布流程，得到可下载的新 release 包。
+1. 修完后推 `origin/develop`（用任务书给的 `git -c http.proxy=http://127.0.0.1:7890 push origin develop`）——已做，`e89f158` 推送成功；
+2. 等 push 触发的 CI run 全绿——**未做**：用户随后明确说「本地编译就行」，验收改为本地编译（`spotlessCheck` + `:app:assembleDebug -PbuildABI=arm64-v8a` 均 BUILD SUCCESSFUL，见 PROGRESS.md）；
+3. 按仓库既有做法（上一个 release = run 88：`workflow_dispatch` + `variant=release` + `publish_release=true` → v0.1.88）手动触发一次发布流程——**未做**，同样因为「本地编译就行」；没有触发 workflow_dispatch，也没有创建新的 Release。
 
-**若你的本意不是发布**：第 3 步只是多了一个 GitHub Release + 一个 run，不动代码/配置；告诉我即可停止，Release 可在 GitHub 页面删掉。
+**若之后还想出 release 包**：在 GitHub Actions 页对 `Build Fork APK` 点 Run workflow，选 `variant=release`、`publish_release=true` 即可（上一次 run 88 就是这样出的 v0.1.88）。
 
 ## 2. 【不是代码缺陷，已记录】run 93 的红是 GitHub runner 侧 Maven Central 429
 

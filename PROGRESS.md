@@ -570,7 +570,13 @@ d（Finding 顺序）均未发现缺陷；c 指出第一版判据 `target.starts
 - 结论：`fcb78cc` 在 LF 检出下 `spotlessCheck` 通过，**代码风格不需要再改**；CI 要变绿只差重新跑一次（run 93 的 429）。
 - 旁证：本地主仓 `app/build/test-results/testDebugUnitTest`（54 个 XML）汇总 tests=565 failures=0 errors=0 skipped=0，含 `EnglishSuggestionTest`；`app/build/outputs/apk/release/trime-arm64-v8a-release.apk` 21,957,150 B 已在本地产出。
 
-## 下一步
-- 提交 PROGRESS.md / BLOCKED.md 并推 `origin/develop`，看新 run 的 step 10~17 是否全绿（debug artifact 可下载）。
-- 再走一次 workflow_dispatch（variant=release，publish_release=true）产出新 release 包，结果补记到本文件。
+## 本地编译验收（12:00–12:03，用户插话「本地编译就行」）
+- 推送：`git -c http.proxy=http://127.0.0.1:7890 push origin develop` → `fcb78cc..e89f158  develop -> develop`（exit 0）。`e89f158` 只改 `PROGRESS.md` / `BLOCKED.md`，零源码、零构建配置。
+- 主仓工作树（HEAD=e89f158，CRLF）`.\gradlew.bat --no-daemon --console=plain spotlessCheck` → **BUILD SUCCESSFUL in 1m 10s**（6 tasks：2 executed, 4 up-to-date；`:spotlessKotlinCheck` 通过）。
+- 主仓 `.\gradlew.bat --no-daemon --console=plain :app:assembleDebug -PbuildABI=arm64-v8a` → **BUILD SUCCESSFUL in 2m 28s**（56 actionable tasks：26 executed, 30 up-to-date），产物 `app/build/outputs/apk/debug/trime-arm64-v8a-debug.apk`，**34,113,272 B**（12:02:52）。
+- 构建后 `git status --short` 空：本次 `syncRimeSharedData` 没有改写 `assets/shared`，无需还原。
+- 用户于推送后说「本地编译就行」→ **不再等/重跑远端 CI，也不触发 workflow_dispatch 发布**；本地编译通过即验收。
+- 此前本地证据：`:app:testDebugUnitTest` 54 XML / **565 用例 / 0 失败 / 0 错误 / 0 跳过**（11:35:51，含 `EnglishSuggestionTest`）；LF 干净克隆 `spotlessCheck` **BUILD SUCCESSFUL in 47s**（11:55:13）。
+- 日志：`%TEMP%\azusa_main_spotless.log`、`%TEMP%\azusa_main_assemble.log`、`%TEMP%\azusa_lf_spotless.log`；LF 校验树 `D:\ai\work\_azusa_lf_check`（临时，可删）。
+- 仍未做（本次不需要）：远端 CI 新 run 的等待与结果确认、release 发布（原任务书截断处，见 BLOCKED.md #1）。
 
