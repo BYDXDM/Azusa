@@ -36,7 +36,7 @@
 - `currentAbsCursor` 返回 `ExtractedText.startOffset + selectionStart`（官方真实绝对坐标）。
 
 - [x] Step 1: 写失败测试并跑出 RED（提交顺序 begin→commit(open+close,1)→end→select(base+openLen)，无中间两次 commit）
-- [ ] Step 2: 实现 `PairedTextCommit` 并接入 `commitPairedText`，跑出 GREEN
+- [x] Step 2: 实现 `PairedTextCommit` 并接入 `commitPairedText`，跑出 GREEN
 
 ### Task 2: 统一回车策略 + 延迟发送校验 + 长按换行 + 旧偏好迁移
 
@@ -51,7 +51,7 @@
 - `EditorEnterAction.shouldClearLegacyReturnAsEnter(alreadyMigrated, stored): Boolean`
 - 预设 `ReturnNewline: { label: '↵', commit: "\n" }`，主键盘 Return `long_click: ReturnNewline`。
 
-- [ ] Step 1–2: 测试 RED → 实现 `EditorEnterAction`、显示/行为共用、250ms 延迟校验（`returnActionSeq` 防重，`commitText`/焦点变化取消）、一次性清旧偏好 → GREEN
+- [x] Step 1–2: 测试 RED → 实现 `EditorEnterAction`、显示/行为共用、250ms 延迟校验（`returnActionSeq` 防重，`commitText`/焦点变化取消）、一次性清旧偏好 → GREEN
 
 ### Task 3: 中英 + 语音合并键（点按切中英、长按说话松手即停）
 
@@ -65,7 +65,7 @@
 - `VoiceInputRules.keepListeningOnRelease(pressedMs, allowHandsFree = true)`
 - 预设 `ModeVoice: { toggle: ascii_mode, states: [中, EN], send: FUNCTION, command: mode_voice }`，行内 `{ click: ModeVoice, label_symbol: '麦', width: 10 }`，Return 宽 20。
 
-- [ ] Step 1–2: 测试 RED → 实现状态机与长按链路（`stopVoiceInput(allowHandsFree=false)`）→ GREEN
+- [x] Step 1–2: 测试 RED → 实现状态机与长按链路（`stopVoiceInput(allowHandsFree=false)`）→ GREEN
 
 ### Task 4: 纯 iPhone 空格触控板
 
@@ -80,4 +80,11 @@
 - `KeyboardView.setTrackpadMode(active: Boolean)`：所有子键 alpha 动画 1↔0（140ms 淡入触控板，100ms 恢复）；`onDetach` 强制恢复 alpha=1。
 - 触控板方向移动直接 `currentInputConnection.sendDownUpKeyEvents(KEYCODE_DPAD_*)`，左右 + 上下，每事件一次轻震动（尊重 `vibrateOnKeyPress`）。
 
-- [ ] Step 1–2: 测试 RED → 实现并清理 loupe/trackpad 覆盖层 → GREEN → 全量单测、spotless、真机验收
+- [x] Step 1–2: 测试 RED → 实现并清理 loupe/trackpad 覆盖层 → GREEN → 全量单测、spotless、真机验收
+
+
+### Task 5（追加）: 超长文本剪贴板快捷复制
+
+- [x] 真机 RED 复现：键盘隐藏复制被重复监听器扣光 2/2 额度 → 超时后重开键盘 limit reached 且 OCR 无建议条。
+- [x] TDD 重写 ClipboardSuggestionLimiter 会话测试（先 RED 后 GREEN），改会话计次、隐藏只入库不扣额度、去重监听、onStartInput 清旧态。
+- [x] 全量单测 576 / 0 失败 / 0 跳过、spotlessCheck 通过；真机 debug 与签名 release 均实测弹条 + 4200~50000 字完整粘贴。

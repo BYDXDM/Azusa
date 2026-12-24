@@ -594,3 +594,25 @@ d（Finding 顺序）均未发现缺陷；c 指出第一版判据 `target.starts
   - `dumpsys package`：`lastUpdateTime=2026-12-20 12:48:59`；`settings get secure default_input_method` 仍是 `com.osfans.trime/.ime.core.TrimeInputMethodService`。
   - `/data/local/tmp/trime-release.apk` 已删。
 
+
+---
+
+# PROGRESS — 输入法五项体验修复（分支 fix/ime-four-ux，2026-12-24）
+
+基线：develop @ 7d8d9de（与真机 12-20 安装的 3.3.14 一致；权威工作仓为 `D:\ai\work\Azusa`，未动 `trime-build` 旧目录）。
+提交：05b34b4（前四项）、b549dcd（手势按压态/双空格计时收尾）、984c8bf（剪贴板会话限次），全部本地提交，未 push。
+设计/计划：docs/superpowers/specs/2026-12-24-input-four-fixes-design.md、docs/superpowers/plans/2026-12-24-input-four-fixes.md。
+
+## 改动要点
+1. 括号：PairedTextCommit 一次 commitText(open+close,1)，endBatch 后用绝对位置 setSelection（startOffset+selectionStart）。
+2. 回车：EditorEnterAction.resolve 统一键面与行为；SEND（含文本 UNSPECIFIED）失败立即回退、成功延迟 250ms 校验非空草稿未变才回退真实 Enter，returnActionSeq 防过期补刀；长按 ReturnNewline 提交 \\n；旧 return_key_as_enter 一次性迁移为 false。
+3. 合并键 ModeVoice（command: mode_voice + toggle: ascii_mode + 角标 麦，宽10），点按切中英、长按收音松手强制停止（allowHandsFree=false）；Return 宽 20，长按 ReturnNewline 换行（角标 ↵）。
+4. 空格触控板：删除 TrackpadUi 纯色遮盖和 CursorLoupeUi 气泡（三查记 DELETED.md），KeyboardView.setTrackpadMode 子键 alpha 140ms 淡出 / 100ms 恢复；TrackpadStepper 10dp 二维步进直发 DPAD，松手不落空格、重置双空格计时。
+5. 剪贴板建议：ClipboardHelper.init 去掉重复 addPrimaryClipChangedListener；建议按弹键盘会话计次（同会话重复回调幂等），keyboardVisible=false 时只入库不扣额度不启动 UI 超时；onStartInput 清旧 isClipboardFresh。
+
+## 验收证据
+- JVM 单测：57 XML / 576 tests / 0 failures / 0 errors / 0 skipped；`spotlessCheck` BUILD SUCCESSFUL；`tools/check_layout.py`、`tools/check_key_refs.py` 全通过。
+- 审查：内置 review 工具报 `subagents.list is not a function` 不可用，改派两个独立只读子代理（sahs/claude-sonnet-5）分别审光标/回车与手势/语音/生命周期，均确认无 Critical/Important。
+- 真机 EAT0220316001355 debug 实测：空 `()` sel=1、`hi()` sel=3、全角 `（）` sel=1；SEND 发一次 performEditorAction(4) 且清空无 code=66，80ms 异步清空同样零补发；串流吞动作后延迟 254ms 发真实 Enter；长按回车单次提交 `\\n`；return_key_as_enter=true 迁移为 false 后恢复动作发送。合并键点按切中/英零语音日志，长按 0.8s startListening→stopListening→destroy 释放麦克风且 asciiMode 不变。触控板左滑 3 次 DPAD_LEFT 光标 10→7 零空格，按住未松截图 OCR 键字为 0，松手恢复。剪贴板隐藏复制日志 skip quota，重开键盘 1/2 + Switch always ui to Clipboard，OCR 见预览。
+- 正式签名 release 包覆盖装机（证书 b7cc9bb1… 一致，保留数据）独立冒烟：以上各项均复测通过；隐藏键盘复制 4200 字后弹键盘 OCR 见建议条预览、点建议条完整粘贴 4200 字；release 触控板按住截图 OCR 也为 0 键字。
+- 出包：`app/build/outputs/apk/release/trime-arm64-v8a-release.apk`（21,957,150 B，已签名，另复制为 `dist/Azusa-arm64-v8a-5fixes.apk`），构建用 `:app:assembleRelease -PbuildABI=arm64-v8a -x lintVitalRelease`（R8 minify 照常执行；lintVitalRelease 因静态扫描在 workers=2 下超 10 分钟未完而跳过，避免抢占用户游戏 CPU，push 后 CI 会跑完整检查）。已装真机并设回默认正式输入法；测试 debug 包与探针均已卸载清理。

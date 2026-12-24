@@ -44,6 +44,23 @@
 - 视觉：不再 `loupe.show()`；`TrackpadUi` 改为透明/极轻触摸板提示（或不加矩形遮盖，只给键帽 alpha 1→0 的 140ms 淡出来露出键盘原有背景），中央给一个极淡的光标/触控板小提示（或不加文字保持 iOS 干净面）；松手 100ms 恢复所有键帽 alpha=1。取消长按进触控板时的按键弹窗预览与按下残留高亮。
 - 手感：进入触控板立即置 `trackpadActive`（独立于 `swipeTriggered`），ACTION_MOVE 在 `trackpadActive` 时只做光标滑移，不再跑 `detectSwipe`。用独立的连续位移累加器（步长 ~10dp，支持 X/Y 两轴，限制单次最大步数，反向移动立即响应无回差），直接通过 `InputConnection` 发方向键（左/右/上/下）移动光标，不绕 Rime。每次有效移动给一次轻震动（受震动偏好控制）。`ACTION_UP`/`ACTION_CANCEL` 只要进过触控板就只收尾，绝不派发 click/space。
 
+## 5. 追加第 5 项（用户 2026-12-24 插话）：长文本快捷复制（剪贴板建议条）缺失
+
+用户原话：「对于过长的文本快捷复制那里没有，修」。真机 debug 对照实测（OCR + 进程内 `--pid` Timber 日志 + SQLite 落盘核对）：
+- 纯字符串长度本身不阻塞建议条：30 万字纯文本在键盘已弹出时仍能弹建议条并入库。用户说「过长文本没有」的核心场景是**先复制长文本、隔一段时间再切到目标位置打开键盘粘贴**。
+- 根因链（真机复现铁证：超时后重开键盘 `limit reached` 且 OCR 读不到建议条）：
+  1. `ClipboardHelper.init` 第 126 行无条件 `addPrimaryClipChangedListener(this)`，紧接着第 127 行 `enabledListener.onChange` 在开关为开时又注册一次 → **同一监听器注册两遍**，一次复制触发两次 `ingest`/`updateLastEntity`（日志实测几毫秒内连打 `1/2`、`2/2`）。
+  2. 这两次回调把 `ClipboardSuggestionLimiter` 的「最多 2 次」额度在**键盘还没弹出、用户根本看不到建议条时**就扣光，同时从复制时刻启动默认 20s 显示超时。
+  3. 用户花超过 20s 切换到目标输入框再弹键盘 → `isClipboardFresh` 已超时清零，`syncOnKeyboardShown` 补读又被 `limit reached` 拦截 → 建议条永不出现。长文本场景用户找粘贴点耗时更长，因此感知最明显。
+
+修复：
+- 去掉 `init` 里的重复注册，监听器只由 `enabledListener` 按开关统一注册/反注册。
+- `ClipboardSuggestionLimiter` 改**会话计数**：`beginSession()` 每次弹键盘（`syncOnKeyboardShown`）递增会话号；同一会话重复 `allow` 幂等不重复加 `shownCount`，跨会话才计数，换内容重置。
+- `ClipboardHelper` 增加 `keyboardVisible`（`syncOnKeyboardShown` 置 true、`onKeyboardHidden` 在 `onFinishInputView` 置 false）：键盘隐藏期间只入库并更新 `lastEntity`，不消耗额度、不触发建议条 UI 与超时。
+- `InputBarDelegate.onStartInput` 先清 `isClipboardFresh`，防止新会话因限次未回调而残留上一次未过期建议；若本次放行会由随后的 `syncOnKeyboardShown` 重新置 true。
+
+注：另测得单行 `EditText` 默认受 AOSP `TextView.MAX_LENGTH_FOR_SINGLE_LINE_EDIT_TEXT = 5000` 限制（单次 `commitText` 也截到 5000），这是系统对单行输入框的固有规则；多行输入框实测 5 万字经建议条可完整粘贴。
+
 ## 验收
 
 - 新增 JVM 单测（Kotest StringSpec）：成对提交定位、回车动作/标签一致性、长按语音状态机（短按只切中英、长按松手即停不进入免提）、触控板位移换算与松手不补空格。
