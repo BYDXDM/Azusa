@@ -209,7 +209,7 @@ Nmap	nmap	850
 # ============================================================
 蔚蓝档案	wei lan dang an	3400
 碧蓝档案	bi lan dang an	3000
-BA	ba	2000
+BA	ba	60000
 夏莱	xia lai	2900
 阿罗娜	a luo na	2900
 普拉娜	pu la na	2800
@@ -254,36 +254,6 @@ BA	ba	2000
 伊甸	yi dian	2600
 圣娅	sheng ya	2600
 补习	bu xi	2500
-
-# ---------- 英文键名简拼别名（补齐 cl/cf/yt 等两字母习惯） ----------
-Clash	cl	145
-Cloudflare	cf	145
-ChatGPT	cgpt	125
-Claude	cd	120
-Gemini	gm	110
-GitHub	gh	145
-V2Ray	vt	145
-V2Ray	yy	120
-VMess	vm	115
-VLESS	vl	115
-Xray	xr	130
-Trojan	tj	125
-Shadowsocks	ss	125
-sing-box	sb	120
-Mihomo	mh	120
-ClashMeta	cm	120
-Docker	dk	105
-Kubernetes	k8s	100
-Python	py	95
-Linux	lx	95
-Android	ad	95
-OpenAI	oa	120
-DeepSeek	ds	120
-Copilot	cpl	105
-YouTube	yt	125
-GitLab	gl	105
-Nginx	nx	105
-Redis	rd	90
 
 # ---------- 易混词兜底（26 键上只差一个韵母的高频词） ----------
 原始	yuan shi	140

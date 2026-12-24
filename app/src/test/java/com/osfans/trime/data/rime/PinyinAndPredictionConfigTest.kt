@@ -116,4 +116,21 @@ class PinyinAndPredictionConfigTest :
             dict.contains("\nwork\two r\t") shouldBe false
             dict.contains("\nDeepSeek\tde e p\t") shouldBe false
         }
+
+        "BA 权重按白霜刻度保留在首页且软件名短别名已删除，Lua 过滤器会丢弃拉丁缩写乱候选" {
+            val dict = readRepo("data/rime/myvocab/mydomain.dict.yaml")
+            val baLine = dict.lines().firstOrNull { it.startsWith("BA\tba\t") }
+            baLine shouldBe "BA\tba\t60000"
+            for (alias in listOf("Clash\tcl\t", "Shadowsocks\tss\t", "DeepSeek\tds\t", "GitHub\tgh\t")) {
+                dict.contains(alias) shouldBe false
+            }
+            val lua = readRepo("src/main/assets/shared/lua/mydomain_candidate_order.lua")
+            lua.contains("should_drop") shouldBe true
+            lua.contains("env.engine.context.input") shouldBe true
+            lua.contains("has_latin") shouldBe true
+
+            val schema = readRepo("data/rime/myvocab/mydomain.schema.yaml")
+            val terms = yamlSectionOfSchema(schema, "mydomain_terms")
+            terms.contains("initial_quality: 1.0") shouldBe true
+        }
     })

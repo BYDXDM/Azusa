@@ -133,12 +133,11 @@ mymain:
 
 # ------------------------------------------------------------
 # ④ 垂直领域词：科技/AI/网络代理 + 原神/崩铁/蔚蓝档案
-#    ★ 单独一个翻译器、**低 initial_quality**，是「降权」最直接的旋钮：
-#      候选权重 ≈ 词典权重 × initial_quality，乘数调低即可让这些词
-#      只在没有常用词竞争时出现（例如打 clash → Clash），
-#      而不会在打 dai li / ke xue 时把「代理 / 科学」这类常用词挤下去。
-#    词典权重本身也已在 mydomain.dict.yaml 里整体下调到 essay.txt 中位数
-#      （265）以下，两个旋钮配合，保证常用词优先。
+#    ★ librime 的候选质量是 exp(词条weight) + initial_quality（加法，不是乘法；
+#      dictionary.cc:163 已先减去 log(1e8)，所以 exp(weight) = 词频 / 1e8）。
+#      initial_quality 低 0.5 就等于所有领域词永远排在白霜词后面——BA 权重
+#      再高也进不了首页。这里与 mymain 同为 1.0，让领域词按自身词频公平竞争：
+#      白霜大词库常见词（几万~几十万）仍自然压住 200~3400 档的领域词。
 #    enable_user_dict: false —— 学习统一交给 mymain，避免同一份用户词典
 #      被两个翻译器重复读写。
 # ------------------------------------------------------------
@@ -148,7 +147,7 @@ mydomain_terms:
   enable_user_dict: false
   enable_completion: false
   enable_sentence: false
-  initial_quality: 0.5
+  initial_quality: 1.0
   comment_format:
     - xform/^/ 领域/
 
