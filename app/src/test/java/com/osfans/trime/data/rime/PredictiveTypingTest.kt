@@ -15,11 +15,12 @@ import java.io.File
  * 需求：学用户的打字习惯，之后只打首字母就能联想到最常用的词，
  * 打到一半也能猜出来。实现分三层，本文件钉死其中最容易被改坏的连线：
  *
- *  1. **召回层** —— mydomain_abbrev 用 script_translator 做简拼/前缀匹配；
+ *  1. **召回层** —— mydomain_abbrev 用 script_translator 做简拼精确匹配，
+ *     且不写主用户词库（跨 prism 共写曾把词频学串）；
  *  2. **重排层** —— predictor 插件按当前输入把候选分「全拼 > 打一半 >
  *     只打首字母」三档排序（predict_db.cc 的 LookupRanked）；
- *  3. **学习层** —— enable_user_dict 打开，用户上屏的词写进
- *     mydomain.userdb，下次打首字母时因词频被提权。
+ *  3. **学习层** —— 主翻译器 enable_user_dict 打开，用户上屏的词写进
+ *     独立的 azusa_main userdb，下次打首字母时因词频被提权。
  *
  * 这三层任何一层断开，用户看到的就是「打了首字母什么都没出来」。
  */
@@ -33,18 +34,20 @@ class PredictiveTypingTest :
             val text = schemaFile.readText()
             // 三个开关缺一不可：开学习、指定落盘库、词频型数据库
             text.contains("enable_user_dict: true") shouldBe true
-            text.contains("user_dict: mydomain.user") shouldBe true
+            // 独立主词库：旧 mydomain.user 曾被简拼翻译器跨 prism 写串
+            text.contains("user_dict: azusa_main") shouldBe true
             text.contains("db_class: userdb") shouldBe true
         }
 
-        "召回层：简拼翻译器必须是 script_translator，且开启补全（打一半就猜）" {
+        "召回层：简拼翻译器必须是 script_translator，精确匹配且不写主用户词库" {
             val text = schemaFile.readText()
             // table_translator 只做逐字符精确匹配，首字母缩写永远命中不了
             text.contains("script_translator@mydomain_abbrev") shouldBe true
             text.contains("mydomain_abbrev:") shouldBe true
             val abbrevBlock = text.substringAfter("mydomain_abbrev:")
-            abbrevBlock.contains("enable_completion: true") shouldBe true
-            abbrevBlock.contains("enable_user_dict: true") shouldBe true
+            // 小词典只做简拼精确匹配；打一半的猜测交给主翻译器补全与 predictor 分档
+            abbrevBlock.contains("enable_completion: false") shouldBe true
+            abbrevBlock.contains("enable_user_dict: false") shouldBe true
         }
 
         "重排层：predictor 与 predict_translator 都接进引擎，并带开关与词库路径" {
@@ -81,9 +84,9 @@ class PredictiveTypingTest :
                     .readLines()
                     .filter { it.isNotBlank() && !it.startsWith("#") }
                     .map { it.split("\t") }
-            // $ 表示句首起始词，必须有，否则空输入时联想区是空的
+            // 不再写 $ 句首占位词根：空输入时不该冒出「我们/什么」假候选
             val starters = rows.filter { it[0] == "$" }
-            (starters.isNotEmpty()) shouldBe true
+            starters shouldBe emptyList()
             // 抽查一条：我们(wo men) 的首字母必须是 wm（原神链已随原神段删除）
             val women = rows.firstOrNull { it[1] == "我们" }
             (women != null) shouldBe true

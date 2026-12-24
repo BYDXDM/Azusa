@@ -132,5 +132,8 @@ class PinyinAndPredictionConfigTest :
             val schema = readRepo("data/rime/myvocab/mydomain.schema.yaml")
             val terms = yamlSectionOfSchema(schema, "mydomain_terms")
             terms.contains("initial_quality: 1.0") shouldBe true
+
+            val custom = readRepo("data/rime/myvocab/mydomain.custom.yaml")
+            yamlBlock(custom, "mydomain_latin").contains("initial_quality: 2.0") shouldBe true
         }
     })

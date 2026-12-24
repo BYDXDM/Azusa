@@ -134,7 +134,7 @@ abstract class BaseUnrolledCandidatePage(di: DI) :
                 CandidatesPagingSource(
                     rime,
                     total = compactCandidate.latestBulk?.total ?: -1,
-                    offset = adapter.offset,
+                    offset = 0,
                 )
             },
         )
@@ -154,14 +154,14 @@ abstract class BaseUnrolledCandidatePage(di: DI) :
         val lifecycleScope = candidateLayout.findViewTreeLifecycleOwner()?.lifecycleScope ?: service.lifecycleScope
         pageScope = lifecycleScope
         adapter.prepare(compactCandidate.latestBulk?.highlighted ?: -1)
-        // 本地：展开面板从候选栏末尾接着展开，偏移由候选栏的布局算出来。
+        // 展开面板覆盖候选栏，必须从第一个候选开始；这里只同步高亮与回顶。
         offsetJob =
             lifecycleScope.launch {
                 compactCandidate.unrolledCandidateOffset.collect { offset ->
                     if (offset >= 0) {
                         candidateLayout.recyclerView.scrollToPosition(0)
                         adapter.refreshWith(
-                            offset = offset,
+                            offset = 0,
                             highlightedIndex = compactCandidate.adapter.highlightedIdx,
                         )
                     }

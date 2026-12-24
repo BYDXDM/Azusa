@@ -126,16 +126,19 @@ class ProductionKeyboardTypingTest :
             ids shouldBe listOf("mydomain", "luna_pinyin_simp", "luna_pinyin")
         }
 
-        "模糊拼音已接入（mydomain 与明月两系方案都引用 pinyin:/ 模板）" {
-            val fuzzyMarker = "pinyin:/zh_z_bufen"
+        "模糊音已关闭且三系方案 algebra 一致（只留标准简拼与轻度纠错）" {
             val files =
                 listOf(
                     "src/main/assets/shared/mydomain.custom.yaml",
                     "src/main/assets/shared/luna_pinyin.custom.yaml",
                     "src/main/assets/shared/luna_pinyin_simp.custom.yaml",
                 )
-            val missing = files.filterNot { File(it).readText().contains(fuzzyMarker) }
-            missing shouldBe emptyList()
+            val texts = files.map { File(it).readText() }
+            // 口音模糊音与邻键互换曾把 mi 派生成 ni、shen 学串成「去」，全部关闭
+            for (marker in listOf("pinyin:/zh_z_bufen", "pinyin:/n_l_bufen", "pinyin:/en_eng_bufen")) {
+                texts.filter { it.contains(marker) } shouldBe emptyList()
+            }
+            texts.forEach { it.contains("pinyin:/abbreviation") shouldBe true }
             // 模板本体必须随包发布（librime 才能解析 pinyin:/ 引用）
             File("src/main/assets/shared/pinyin.yaml").isFile shouldBe true
         }

@@ -41,27 +41,14 @@ local function should_drop(cand, raw_input)
     return false
   end
   local kind = string.lower(tostring(cand.type or ""))
-  if not SCRIPT_TYPES[kind] then
-    return false
+  -- Only drop sentence-type candidates that contain Latin letters.
+  -- Sentence candidates are composed by script translators via pinyin
+  -- abbreviation (e.g. "seng" -> Shadowsocks嗯GitHub), while phrase/table
+  -- candidates are exact dictionary entries (e.g. BA, Clash, GitHub).
+  if kind == "sentence" and has_latin(cand.text) then
+    return true
   end
-  -- Keep exact Latin input (case-insensitive), e.g. clash -> Clash, ba -> BA.
-  if string.lower(cand.text) == string.lower(raw_input or "") then
-    return false
-  end
-  if kind == "sentence" then
-    -- Script translators compose sentences from Latin entries via pinyin
-    -- abbreviation, e.g. "seng" -> Shadowsocks嗯GitHub. Drop mixed sentences
-    -- that contain Latin letters but are not the literal input.
-    return has_latin(cand.text)
-  end
-  if has_han(cand.text) then
-    return false
-  end
-  local ok_len, length = pcall(utf8.len, cand.text)
-  if not ok_len or not length or length < 2 then
-    return false
-  end
-  return true
+  return false
 end
 
 local function is_protected(cand)

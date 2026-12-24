@@ -110,7 +110,10 @@ patch:
     enable_sentence: false
     enable_user_dict: false
     # 关闭拉丁词自学习与拼音前缀补全：拉丁编码只做补充，不进用户词库也不抢简拼。
-    initial_quality: 0.35
+    # initial_quality 2.0：table 翻译器的质量不含整词匹配加分（script 有 +1），
+    # 0.35 时 BA 这类与拼音同码的拉丁词会掉到所有同音字之后；2.0 让它落在
+    # 常用同音字之间（首页可见、不霸榜），且只影响拉丁整码输入。
+    initial_quality: 2.0
 
   # ---------- 四组快捷输入的权重 ----------
   # lua_translator 不自动读 initial_quality（translator_commons.cc:126 只服务

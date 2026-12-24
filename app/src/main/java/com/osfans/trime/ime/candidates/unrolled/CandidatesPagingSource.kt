@@ -20,35 +20,6 @@ data class IndexedCandidate(
     val proto: CandidateProto,
 )
 
-private const val OFFSET_SCAN_BATCH_SIZE = 48
-
-/**
- * Convert the compact bar's projected item count to the raw index after its prefix.
- * The same CandidateGlyphFilter projection is used for every scanned batch.
- */
-internal fun rawIndexAfterProjectedCount(
-    projectedCount: Int,
-    blacklist: Set<String>,
-    fetch: (startIndex: Int, limit: Int) -> Array<CandidateProto>,
-): Int {
-    if (projectedCount <= 0) return 0
-    var cursor = 0
-    var projected = 0
-    while (projected < projectedCount) {
-        val batch = fetch(cursor, OFFSET_SCAN_BATCH_SIZE)
-        if (batch.isEmpty()) return cursor
-        val filtered = CandidateGlyphFilter.filter(batch.toList(), blacklist = blacklist)
-        val remaining = projectedCount - projected
-        if (filtered.indices.size >= remaining) {
-            return cursor + filtered.indices[remaining - 1] + 1
-        }
-        projected += filtered.indices.size
-        cursor += batch.size
-        if (batch.size < OFFSET_SCAN_BATCH_SIZE) return cursor
-    }
-    return cursor
-}
-
 internal data class ProjectedCandidatePage(
     val candidates: List<IndexedCandidate>,
     val nextKey: Int?,
@@ -63,8 +34,10 @@ internal fun loadProjectedCandidatePage(
     blacklist: Set<String>,
     fetch: (startIndex: Int, limit: Int) -> Array<CandidateProto>,
 ): ProjectedCandidatePage {
-    // Only the initial compact offset is projected; subsequent keys are raw indices.
-    val startIndex = key ?: rawIndexAfterProjectedCount(offset, blacklist, fetch)
+    // The expanded grid covers the bar, so it must start at the first candidate;
+    // starting after the bar prefix would hide those entries forever (the seed
+    // is replaced by the first pager page). Subsequent keys are raw indices.
+    val startIndex = key ?: 0
     val kept = ArrayList<IndexedCandidate>(pageSize)
     var cursor = startIndex
     var reachedEnd = false

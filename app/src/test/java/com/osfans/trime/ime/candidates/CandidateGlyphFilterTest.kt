@@ -8,7 +8,6 @@ package com.osfans.trime.ime.candidates
 
 import com.osfans.trime.core.CandidateProto
 import com.osfans.trime.ime.candidates.unrolled.loadProjectedCandidatePage
-import com.osfans.trime.ime.candidates.unrolled.rawIndexAfterProjectedCount
 import io.kotest.core.spec.style.StringSpec
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.shouldBe
@@ -60,38 +59,14 @@ class CandidateGlyphFilterTest :
             filtered.indices.toList() shouldContainExactly listOf(0, 2, 4, 5, 6)
         }
 
-        "紧凑投影前缀与展开后缀拼接无重复无遗漏且保留原始索引" {
-            val list = listOf("风", "\uD843\uDF1E", "飌", "黑", "风", "feng", "风筝").map(::candidate)
-            val blacklist = setOf("黑")
-            val compact = CandidateGlyphFilter.filter(list, blacklist = blacklist)
-            for (displayed in 0..compact.candidates.size) {
-                val rawStart = rawIndexAfterProjectedCount(displayed, blacklist) { start, limit ->
-                    list.drop(start).take(limit).toTypedArray()
-                }
-                val expanded = CandidateGlyphFilter.filter(list.drop(rawStart), blacklist = blacklist)
-                val indices = compact.indices.take(displayed) + expanded.indices.map { it + rawStart }
-                indices shouldContainExactly compact.indices.toList()
-                indices.map { list[it] } shouldContainExactly compact.candidates
-            }
-        }
-
-        "跨批次过滤不会把展开起点误当作显示位置" {
-            val list = List(52) { candidate(if (it < 49) "\uD843\uDF1E" else "风") }
-            val rawStart = rawIndexAfterProjectedCount(2, emptySet()) { start, limit ->
+        "展开首屏必须包含候选栏前缀（回归：前缀曾永久丢失）" {
+            val list = listOf("把", "吧", "八", "爸", "巴", "罢", "拔", "霸").map(::candidate)
+            val fetch: (Int, Int) -> Array<CandidateProto> = { start, limit ->
                 list.drop(start).take(limit).toTypedArray()
             }
-            rawStart shouldBe 51
-            val suffix = CandidateGlyphFilter.filter(list.drop(rawStart))
-            suffix.indices.map { it + rawStart } shouldContainExactly listOf(51)
-        }
-
-        "空列表或全部过滤后不足投影数量时在原始末尾结束" {
-            rawIndexAfterProjectedCount(0, emptySet()) { _, _ -> error("zero offset must not fetch") } shouldBe 0
-            rawIndexAfterProjectedCount(1, emptySet()) { _, _ -> emptyArray() } shouldBe 0
-            val list = List(49) { candidate("\uD843\uDF1E") }
-            rawIndexAfterProjectedCount(1, emptySet()) { start, limit ->
-                list.drop(start).take(limit).toTypedArray()
-            } shouldBe list.size
+            val page = loadProjectedCandidatePage(null, 7, 48, -1, emptySet(), fetch)
+            page.candidates.map { it.index } shouldContainExactly listOf(0, 1, 2, 3, 4, 5, 6, 7)
+            page.candidates.map { it.proto.text } shouldContainExactly list.map { it.text }
         }
 
         "未知总数时后续页沿用 raw key 不重复映射紧凑前缀" {
@@ -101,19 +76,19 @@ class CandidateGlyphFilterTest :
                 list.drop(start).take(limit).toTypedArray()
             }
             val first = loadProjectedCandidatePage(null, 1, 2, -1, blacklist, fetch)
-            first.candidates.map { it.index } shouldContainExactly listOf(3, 5)
-            first.nextKey shouldBe 6
+            first.candidates.map { it.index } shouldContainExactly listOf(1, 3)
+            first.nextKey shouldBe 4
             val starts = mutableListOf<Int>()
             val second = loadProjectedCandidatePage(first.nextKey, 999, 2, -1, blacklist) { start, limit ->
                 starts += start
                 fetch(start, limit)
             }
-            starts shouldContainExactly listOf(6)
-            second.candidates.map { it.index } shouldContainExactly listOf(6, 7)
-            second.nextKey shouldBe 8
-            val end = loadProjectedCandidatePage(second.nextKey, 999, 2, -1, blacklist, fetch)
-            end.candidates shouldBe emptyList()
-            end.nextKey shouldBe null
+            starts shouldContainExactly listOf(4, 6)
+            second.candidates.map { it.index } shouldContainExactly listOf(5, 6)
+            second.nextKey shouldBe 7
+            val third = loadProjectedCandidatePage(second.nextKey, 999, 2, -1, blacklist, fetch)
+            third.candidates.map { it.index } shouldContainExactly listOf(7)
+            third.nextKey shouldBe null
         }
 
         "连续全过滤批次后仍取得可见候选并在原始末尾终止" {
@@ -139,8 +114,13 @@ class CandidateGlyphFilterTest :
             val page = loadProjectedCandidatePage(null, 1, 2, list.size, setOf("黑")) { start, limit ->
                 list.drop(start).take(limit).toTypedArray()
             }
-            page.candidates.map { it.index } shouldContainExactly listOf(2, 3)
-            page.candidates.map { it.proto.text } shouldContainExactly listOf("风", "飌")
-            page.nextKey shouldBe null
+            page.candidates.map { it.index } shouldContainExactly listOf(0, 2)
+            page.candidates.map { it.proto.text } shouldContainExactly listOf("风", "风")
+            page.nextKey shouldBe 3
+            val last = loadProjectedCandidatePage(page.nextKey, 999, 2, list.size, setOf("黑")) { start, limit ->
+                list.drop(start).take(limit).toTypedArray()
+            }
+            last.candidates.map { it.index } shouldContainExactly listOf(3)
+            last.nextKey shouldBe null
         }
     })

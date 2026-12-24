@@ -13,7 +13,7 @@
 #
 ---
 name: mydomain
-version: "1.0.0"
+version: "1.0.2"
 sort: by_weight
 # ★ use_preset_vocabulary 必须为 false。
 #   本词库的定位是「精选垂直领域词」（535 条），不需要 essay.txt 兜底；

@@ -12,7 +12,7 @@
 schema:
   schema_id: mydomain
   name: Azusa拼音
-  version: "1.0.0"
+  version: "1.0.3"
   author:
     - Azusa
   # ★ 依赖 luna_pinyin：本方案的 mymain 拿它的完整拼音词典当底座，
