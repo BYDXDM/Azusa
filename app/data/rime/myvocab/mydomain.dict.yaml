@@ -95,7 +95,6 @@ ChatGPT	chatgpt	1350
 Claude	claude	1250
 Gemini	gemini	1150
 DeepSeek	deepseek	1250
-DeepSeek	de e p	1200
 Copilot	copilot	1100
 Cursor	cursor	1100
 Grok	grok	1100
@@ -295,63 +294,50 @@ Redis	rd	90
 
 # ===== BEGIN keywords（由 tools/gen_keywords.py 生成，勿手改）=====
 # 关键词联想：同一编码下挂多条关联词，打拼音时可一起看到
-邮箱	you xiang	160
-邮箱地址	you xiang	110
-QQ邮箱	qq you xiang	150
-网易邮箱	wang yi you xiang	130
-谷歌邮箱	gu ge you xiang	120
-企业邮箱	qi ye you xiang	140
-电子邮箱	dian zi you xiang	120
-qq.com	you xiang	125
-qq.com	qqcom	140
-163.com	you xiang	115
-163.com	163com	130
-gmail.com	you xiang	115
-gmail.com	gmail	145
-outlook.com	you xiang	115
-outlook.com	outlook	145
-hotmail.com	you xiang	85
-hotmail.com	hotmail	120
-foxmail.com	you xiang	95
-foxmail.com	foxmail	125
-126.com	you xiang	95
-126.com	126com	115
-sina.com	you xiang	85
-sina.com	sina	115
-yahoo.com	you xiang	80
-yahoo.com	yahoo	110
-icloud.com	you xiang	90
-icloud.com	icloud	120
-proton.me	you xiang	70
-proton.me	proton	100
-zoho.com	you xiang	70
-zoho.com	zoho	95
-@qq.com	atqq	110
-@gmail.com	atgmail	110
-@outlook.com	atoutlook	100
-@163.com	at163	100
-github.com	github	135
-github.com	wang zhi	70
-gitlab.com	github	75
-gitee.com	github	65
-cloudflare.com	cloudflare	125
-openai.com	openai	115
-chatgpt.com	chatgpt	115
-claude.ai	claude	110
-youtube.com	youtube	120
-bilibili.com	bilibili	125
-订阅链接	ding yue	130
-节点列表	jie dian	120
-代理规则	dai li	120
-clash.yaml	clash	90
-config.yaml	clash	80
-机场订阅	ji chang	130
-免费节点	mian fei jie dian	110
-订阅地址	ding yue	110
-原石兑换码	yuan shi	90
-深渊螺旋	shen yuan	90
-角色培养	jiao se	90
-体力恢复	ti li	90
+邮箱	you xiang	1600
+邮箱地址	you xiang	1100
+QQ邮箱	qq you xiang	1500
+网易邮箱	wang yi you xiang	1300
+谷歌邮箱	gu ge you xiang	1200
+企业邮箱	qi ye you xiang	1400
+电子邮箱	dian zi you xiang	1200
+qq.com	qqcom	1400
+163.com	163com	1300
+gmail.com	gmail	1450
+outlook.com	outlook	1450
+hotmail.com	hotmail	1200
+foxmail.com	foxmail	1250
+126.com	126com	1150
+sina.com	sina	1150
+yahoo.com	yahoo	1100
+icloud.com	icloud	1200
+proton.me	proton	1000
+zoho.com	zoho	950
+@qq.com	atqq	1100
+@gmail.com	atgmail	1100
+@outlook.com	atoutlook	1000
+@163.com	at163	1000
+github.com	github	1350
+gitlab.com	github	750
+gitee.com	github	650
+cloudflare.com	cloudflare	1250
+openai.com	openai	1150
+chatgpt.com	chatgpt	1150
+claude.ai	claude	1100
+youtube.com	youtube	1200
+bilibili.com	bilibili	1250
+订阅链接	ding yue	1300
+节点列表	jie dian	1200
+代理规则	dai li	1200
+clash.yaml	clash	900
+config.yaml	clash	800
+机场订阅	ji chang	1300
+免费节点	mian fei jie dian	1100
+订阅地址	ding yue	1100
+原石兑换码	yuan shi	900
+深渊螺旋	shen yuan	900
+角色培养	jiao se	900
+体力恢复	ti li	900
 # ===== END keywords =====
 
 # ============================================================
@@ -521,7 +507,6 @@ config.yaml	clash	80
 玄学	xuan xue	90
 保底	bao di	140
 work	work	1000
-work	wo r	980
 Work	work	900
 buddy	buddy	1000
 Buddy	buddy	900

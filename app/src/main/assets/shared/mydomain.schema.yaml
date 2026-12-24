@@ -119,7 +119,7 @@ mymain:
   prism: luna_pinyin
   # ★ 核心三行：开启用户词典学习
   enable_user_dict: true        # 用户选词上屏后自动记忆并提权
-  user_dict: mydomain.user      # 落盘为 <userDataDir>/mydomain.userdb
+  user_dict: azusa_main        # 独立主词库 userdb（旧 mydomain.user 曾被简拼跨编码污染）
   db_class: userdb              # userdb=动态词频；stabledb=静态
   enable_completion: true       # 支持编码补全（打前几个音节就出候选）
   enable_sentence: true         # 整句输入
@@ -163,16 +163,14 @@ mydomain_terms:
 mydomain_abbrev:
   dictionary: mydomain
   prism: mydomain
-  enable_user_dict: true
-  user_dict: mydomain.user
+  enable_user_dict: false   # 独立小词典不写主用户词库，杜绝跨 prism 编码串扰
   db_class: userdb
-  enable_completion: true
+  enable_completion: false  # 小词典只做简拼精确匹配，不补全抢全拼
   enable_sentence: false
-  # 简拼与全拼平权，靠词库/用户词频自然排序
-  initial_quality: 1.0
+  initial_quality: 0.4      # 低权补充领域词简拼，通用简拼由 mymain 承担
   comment_format:
     - xform/^/ 简拼/
-  # 打一半就能猜（如 beng → 崩铁）：补全正是 enable_completion 的作用
+
 
 # 易混音节兜底：26 键上 n/ng、shi/shen 这类只差一两个字母，
 # 靠 speller 的模糊音规则让它们互相可达，减少「打错查不到词」的挫败感。

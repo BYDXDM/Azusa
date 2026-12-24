@@ -26,29 +26,17 @@ QQ邮箱	qq you xiang	1500
 电子邮箱	dian zi you xiang	1200
 
 --- 邮箱：域名（双编码 = 拼音联想 + 直拼）---
-qq.com	you xiang	1250
 qq.com	qqcom	1400
-163.com	you xiang	1150
 163.com	163com	1300
-gmail.com	you xiang	1150
 gmail.com	gmail	1450
-outlook.com	you xiang	1150
 outlook.com	outlook	1450
-hotmail.com	you xiang	850
 hotmail.com	hotmail	1200
-foxmail.com	you xiang	950
 foxmail.com	foxmail	1250
-126.com	you xiang	950
 126.com	126com	1150
-sina.com	you xiang	850
 sina.com	sina	1150
-yahoo.com	you xiang	800
 yahoo.com	yahoo	1100
-icloud.com	you xiang	900
 icloud.com	icloud	1200
-proton.me	you xiang	700
 proton.me	proton	1000
-zoho.com	you xiang	700
 zoho.com	zoho	950
 
 --- 邮箱：@ 符号快捷 ---
@@ -59,7 +47,6 @@ zoho.com	zoho	950
 
 --- 网址：域名（双编码）---
 github.com	github	1350
-github.com	wang zhi	700
 gitlab.com	github	750
 gitee.com	github	650
 cloudflare.com	cloudflare	1250

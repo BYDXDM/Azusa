@@ -6,11 +6,11 @@
 # 按 pinyin.yaml 头部“usage”给出的推荐写法整表替换 speller/algebra。
 # ⚠ 模糊音必须写在简拼（abbreviation）之前，简拼才支持模糊音。
 patch:
+  # 与 mydomain.custom.yaml 的 speller/algebra 完全一致：关闭模糊音，保留简拼与轻度纠错。
   speller/algebra:
     __patch:
-      - pinyin:/zh_z_bufen        # zh, ch, sh <=> z, c, s
-      - pinyin:/n_l_bufen         # n <=> l
-      - pinyin:/en_eng_bufen      # en/eng、in/ing 前后鼻音
-      - pinyin:/abbreviation      # 简拼（首字母 + zh/ch/sh）
+      - pinyin:/abbreviation
       - pinyin:/spelling_correction
       - pinyin:/key_correction
+      - __append:
+          - derive/^([nl])v$/$1ü/
