@@ -33,8 +33,6 @@ class KeyboardView(
     val service: TrimeInputMethodService,
     private val keyboardActionListener: KeyboardActionListener,
     private val enterKeyDisplay: EnterKeyDisplayDelegate,
-    var loupe: CursorLoupeUi? = null,
-    var trackpad: TrackpadUi? = null,
 ) : FrameLayout(context) {
 
     private val keys get() = keyboard.keys
@@ -209,10 +207,41 @@ class KeyboardView(
         get() = keyboard.mShiftKey?.isOn == true
 
     fun onDetach() {
+        resetTrackpadKeysImmediately()
         popup.dismissAll()
         scroller.forceFinished(true)
         velocityTracker?.recycle()
         velocityTracker = null
+    }
+
+    private var trackpadMode = false
+
+    /** 纯 iPhone 触控板视觉：所有键帽平滑淡出露出键盘原有背景，松手再淡回。 */
+    fun setTrackpadMode(active: Boolean) {
+        if (trackpadMode == active) return
+        trackpadMode = active
+        for (i in 0 until childCount) {
+            val child = getChildAt(i)
+            child.animate().cancel()
+            child.animate()
+                .alpha(if (active) 0f else 1f)
+                .setDuration(if (active) 140L else 100L)
+                .start()
+        }
+    }
+
+    private fun resetTrackpadKeysImmediately() {
+        trackpadMode = false
+        for (i in 0 until childCount) {
+            val child = getChildAt(i)
+            child.animate().cancel()
+            child.alpha = 1f
+        }
+    }
+
+    override fun onDetachedFromWindow() {
+        resetTrackpadKeysImmediately()
+        super.onDetachedFromWindow()
     }
 
     /**

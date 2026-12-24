@@ -73,6 +73,12 @@ class VoiceInputRulesTest :
             VoiceInputRules.keepListeningOnRelease(5_000L) shouldBe false
         }
 
+        "长按语音合并键禁止免提时，再短的收音松手都直接停止" {
+            VoiceInputRules.keepListeningOnRelease(50L, allowHandsFree = false) shouldBe false
+            VoiceInputRules.keepListeningOnRelease(0L, allowHandsFree = false) shouldBe false
+            VoiceInputRules.keepListeningOnRelease(50L, allowHandsFree = true) shouldBe true
+        }
+
         "状态机只允许 Idle→Listening→Stopping→Idle，不允许重入与重复停止" {
             val gate = VoiceSessionGate()
             gate.state shouldBe VoiceState.Idle

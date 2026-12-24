@@ -25,6 +25,8 @@ open class GestureFrame(context: Context) : FrameLayout(context) {
     private var touchId = 0
     private var startX = 0f
     private var startY = 0f
+    private var currentTouchX = 0f
+    private var currentTouchY = 0f
     private var lastX = 0f
     private var startTime = 0L
 
@@ -40,6 +42,8 @@ open class GestureFrame(context: Context) : FrameLayout(context) {
      * 还会在长按期间一直重复上屏空格。所以拖动类按键长按后改置这个标志。
      */
     private var slideArmed = false
+    private var holdVoiceActive = false
+    private val holdVoiceGesture = HoldVoiceGesture()
 
     private var longPressJob: Job? = null
     private var repeatJob: Job? = null
@@ -64,8 +68,12 @@ open class GestureFrame(context: Context) : FrameLayout(context) {
 
     var onSlide: ((delta: Int, x: Float, y: Float) -> Unit)? = null
 
-    /** 长按进入拖动模式时触发（仅 [isSlideCursor] 的键，如空格）——iOS 式光标条在这时显示。 */
-    var onSlideCursorArmed: (() -> Unit)? = null
+    /** 长按进入触控板模式时触发（仅 [isSlideCursor] 的键，如空格），参数为当前手指位置。 */
+    var onSlideCursorArmed: ((x: Float, y: Float) -> Unit)? = null
+    var onTrackpadMove: ((x: Float, y: Float) -> Unit)? = null
+    var onTrackpadEnd: (() -> Unit)? = null
+    var onHoldVoiceStart: (() -> Unit)? = null
+    var onHoldVoiceEnd: (() -> Unit)? = null
 
     var onPress: (() -> Unit)? = null
     var onRelease: ((behavior: KeyBehavior, longPress: Boolean) -> Unit)? = null
@@ -76,6 +84,7 @@ open class GestureFrame(context: Context) : FrameLayout(context) {
     var isRepeatable = false
     var isSlideCursor = false
     var isSlideDelete = false
+    var isHoldVoice = false
 
     var hasLongPress = false
     var hasDouble = false
@@ -102,12 +111,16 @@ open class GestureFrame(context: Context) : FrameLayout(context) {
                 val currentTouchId = touchId
                 startX = x
                 startY = y
+                currentTouchX = x
+                currentTouchY = y
                 lastX = startX
                 startTime = SystemClock.elapsedRealtime()
 
                 isLongPressed = false
                 slideActivated = false
                 slideArmed = false
+                holdVoiceActive = false
+                holdVoiceGesture.onDown()
                 swipeTriggered = false
                 lastSwipeBehavior = KeyBehavior.CLICK
 
@@ -116,7 +129,7 @@ open class GestureFrame(context: Context) : FrameLayout(context) {
                 if (vibrateOnKeyPress) InputFeedbackManager.keyPressVibrate(this)
                 onPress?.invoke()
 
-                if (hasLongPress || isRepeatable || hasPopup) {
+                if (hasLongPress || isRepeatable || hasPopup || isHoldVoice || isSlideCursor) {
                     startLongPressJob(currentTouchId)
                 }
 
@@ -126,6 +139,15 @@ open class GestureFrame(context: Context) : FrameLayout(context) {
             MotionEvent.ACTION_MOVE -> {
                 if (!isEnabled) return false
                 drawableHotspotChanged(x, y)
+                currentTouchX = x
+                currentTouchY = y
+
+                // 已进入长按语音或触控板模式后不再走弹窗预览、swipe 检测或普通滑动手势。
+                if (holdVoiceActive) return true
+                if (isSlideCursor && slideArmed) {
+                    onTrackpadMove?.invoke(x, y)
+                    return true
+                }
 
                 val dx = x - startX
                 val dy = y - startY
@@ -136,9 +158,9 @@ open class GestureFrame(context: Context) : FrameLayout(context) {
                 // 必须先按屏幕密度换算，否则高密度屏上阈值会缩水成 1/3 左右。
                 val density = resources.displayMetrics.density
 
-                // slideArmed：长按超时后进入拖动模式，此时 isLongPressed 仍是 false，
-                // 所以这里照常能滑动。
-                if ((isSlideCursor || isSlideDelete) && onSlide != null && (!isLongPressed || slideArmed) && swipeTravel > 0) {
+                // 预长按滑动只保留给滑动删除（isSlideDelete）；空格移动光标只在长按进入触控板后生效，
+                // 避免轻蹭空格就偷偷移动正文光标。
+                if (isSlideDelete && onSlide != null && !isLongPressed && swipeTravel > 0) {
                     if (!slideActivated) {
                         if (abs(dx) >= swipeTravel * density) {
                             slideActivated = true
@@ -160,6 +182,7 @@ open class GestureFrame(context: Context) : FrameLayout(context) {
                     if (behavior != lastSwipeBehavior) {
                         lastSwipeBehavior = behavior
                         if (behavior != KeyBehavior.CLICK) {
+                            if (isHoldVoice) holdVoiceGesture.onSwipe()
                             onSwipe?.invoke(behavior)
                         }
                     }
@@ -175,6 +198,22 @@ open class GestureFrame(context: Context) : FrameLayout(context) {
                 isPressed = false
                 if (vibrateOnKeyRelease) InputFeedbackManager.keyPressVibrate(this)
                 cancelJobs()
+
+                if (isHoldVoice) {
+                    holdVoiceActive = false
+                    when (holdVoiceGesture.onUp()) {
+                        HoldVoiceAction.STOP_VOICE -> onHoldVoiceEnd?.invoke()
+                        HoldVoiceAction.CLICK -> dispatchBehavior(KeyBehavior.CLICK, false)
+                        else -> Unit
+                    }
+                    return true
+                }
+
+                if (slideArmed) {
+                    slideArmed = false
+                    onTrackpadEnd?.invoke()
+                    return true
+                }
 
                 if (slideActivated) {
                     onSlide?.invoke(0, x, y)
@@ -228,6 +267,15 @@ open class GestureFrame(context: Context) : FrameLayout(context) {
                 isPressed = false
                 cancelJobs()
 
+                if (isHoldVoice) {
+                    holdVoiceActive = false
+                    if (holdVoiceGesture.onCancel() == HoldVoiceAction.STOP_VOICE) onHoldVoiceEnd?.invoke()
+                }
+                if (slideArmed) {
+                    slideArmed = false
+                    onTrackpadEnd?.invoke()
+                }
+
                 isLongPressed = false
                 slideActivated = false
                 slideArmed = false
@@ -245,15 +293,26 @@ open class GestureFrame(context: Context) : FrameLayout(context) {
         longPressJob = lifecycleScope.launch {
             delay(longPressTimeout.toLong())
             if (touchId != currentTouchId) return@launch
-            if (swipeTriggered || slideActivated) return@launch
+            if (swipeTriggered || slideActivated) {
+                if (isHoldVoice) holdVoiceGesture.onSwipe()
+                return@launch
+            }
 
             if (vibrateOnKeyPress) InputFeedbackManager.keyPressVibrate(this@GestureFrame, true)
 
+            if (isHoldVoice) {
+                if (holdVoiceGesture.onLongPressTimeout() == HoldVoiceAction.START_VOICE) {
+                    holdVoiceActive = true
+                    onHoldVoiceStart?.invoke()
+                }
+                return@launch
+            }
+
             // 拖动类按键（空格）：长按的语义是「进入拖动模式」，
             // 既不能置 isLongPressed（会挡死滑动分支），也不能走 repeat（会一直上屏空格）。
-            if (isSlideCursor && onSlide != null) {
+            if (isSlideCursor) {
                 slideArmed = true
-                onSlideCursorArmed?.invoke()
+                onSlideCursorArmed?.invoke(currentTouchX, currentTouchY)
                 return@launch
             }
 

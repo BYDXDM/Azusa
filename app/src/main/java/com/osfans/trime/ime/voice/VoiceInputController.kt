@@ -92,11 +92,11 @@ class VoiceInputController(
      * 例外是「点一下」——按住不到 [VoiceInputRules.TAP_MAX_MS] 就松手，这时若也停止，
      * 用户得到的是「按了没反应」。改为进入免提模式继续收音，再点一下（[isHandsFree]）结束。
      */
-    fun stop() {
+    fun stop(allowHandsFree: Boolean = true) {
         if (gate.state == VoiceState.Listening && !handsFree) {
             val pressedMs = if (pressedAt > 0) SystemClock.elapsedRealtime() - pressedAt else Long.MAX_VALUE
             pressedAt = 0L
-            if (VoiceInputRules.keepListeningOnRelease(pressedMs)) {
+            if (VoiceInputRules.keepListeningOnRelease(pressedMs, allowHandsFree)) {
                 handsFree = true
                 Timber.tag(TAG).i("release: 点按（${pressedMs}ms）→ 免提模式保持收音，再点一下结束")
                 return

@@ -70,6 +70,9 @@ private const val CLEAR_MAX_ROUNDS = 40
 /** 语音键在主题里的 FUNCTION 命令名，对应 trime.yaml 的 Voice 预设。 */
 private const val VOICE_COMMAND = "voice"
 
+/** 中英+语音合并键的 FUNCTION 命令名（点按切 ascii_mode，长按收音由手势回调处理）。 */
+internal const val MODE_VOICE_COMMAND = "mode_voice"
+
 class CommonKeyboardActionListener(override val di: DI) : DIAware {
 
     private val context: ContextThemeWrapper by instance()
@@ -161,6 +164,14 @@ class CommonKeyboardActionListener(override val di: DI) : DIAware {
 
             override fun onActionRelease(action: KeyAction) {
                 if (action.command == VOICE_COMMAND) service.stopVoiceInput()
+            }
+
+            override fun onVoiceHoldStart() {
+                service.startVoiceInput()
+            }
+
+            override fun onVoiceHoldEnd() {
+                service.stopVoiceInput(allowHandsFree = false)
             }
 
             /**
@@ -329,7 +340,10 @@ class CommonKeyboardActionListener(override val di: DI) : DIAware {
 
             private fun handleSwitchCharset(action: KeyAction) {
                 val option = action.toggle.ifEmpty { return }
+                switchToggleOption(option)
+            }
 
+            private fun switchToggleOption(option: String) {
                 rime.launchOnReady { api ->
                     service.lifecycleScope.launch {
                         val isEnabled = api.getRuntimeOption(option)
@@ -399,6 +413,9 @@ class CommonKeyboardActionListener(override val di: DI) : DIAware {
                     // 这里兜住没有按压事件的转发路径（浮动窗口、符号面板等），
                     // 当成按下与松开的切换。也避免落到下面的 Intent 兜底（"voice" 不是合法 action）。
                     VOICE_COMMAND -> service.toggleVoiceInput()
+
+                    // 中英+语音合并键点按：与 SWITCH_CHARSET 同一份 ascii_mode 切换逻辑。
+                    MODE_VOICE_COMMAND -> switchToggleOption("ascii_mode")
 
                     else -> handleIntentAction(action.command, arg)
                 }

@@ -60,7 +60,10 @@ object VoiceInputRules {
      * 点按 → 继续保持（免提模式，再点一下结束），否则点按会表现为「按了没反应」；
      * 按住后松手 → 停下来等结果，这就是「说到一半松手要停」。
      */
-    fun keepListeningOnRelease(pressedMs: Long): Boolean = pressedMs < TAP_MAX_MS
+    fun keepListeningOnRelease(
+        pressedMs: Long,
+        allowHandsFree: Boolean = true,
+    ): Boolean = allowHandsFree && pressedMs < TAP_MAX_MS
 
     /**
      * 这次按下能得到什么结果，按「权限 → 引擎 → 忙」的优先级判定。

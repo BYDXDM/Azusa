@@ -36,6 +36,7 @@ import androidx.annotation.RequiresApi
 import androidx.core.content.ContextCompat
 import androidx.core.view.updateLayoutParams
 import androidx.lifecycle.lifecycleScope
+import androidx.preference.PreferenceManager
 import com.osfans.trime.R
 import com.osfans.trime.ai.AiPredictionController
 import com.osfans.trime.ai.AiTextActions
@@ -80,17 +81,22 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.consumeEach
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import splitties.systemservices.clipboardManager
 import splitties.systemservices.inputMethodManager
 import timber.log.Timber
 
+private const val SEND_ACTION_VERIFY_MS = 250L
+private const val RETURN_AS_ENTER_MIGRATED_KEY = "return_key_as_enter_legacy_cleared_v2"
+
 /** [輸入法][InputMethodService]主程序  */
 
 open class TrimeInputMethodService : LifecycleInputMethodService() {
     private lateinit var rime: RimeConnection
     private val jobs = Channel<Job>(capacity = Channel.UNLIMITED)
+    private var returnActionSeq = 0L
 
     private val prefs = AppPrefs.defaultInstance()
     private lateinit var decorView: View
@@ -194,9 +200,9 @@ open class TrimeInputMethodService : LifecycleInputMethodService() {
         }
     }
 
-    /** 语音键松手：停止收音，等最终结果上屏。 */
-    fun stopVoiceInput() {
-        voiceInputController?.stop()
+    /** 语音键松手：停止收音，等最终结果上屏。长按说话路径传 allowHandsFree=false 避免误入免提。 */
+    fun stopVoiceInput(allowHandsFree: Boolean = true) {
+        voiceInputController?.stop(allowHandsFree)
     }
 
     /** 没有按压事件的转发路径（浮动窗口/符号面板）走这里：按下与松开的切换。 */
@@ -412,6 +418,7 @@ open class TrimeInputMethodService : LifecycleInputMethodService() {
         InputFeedbackManager.init(this)
         registerReceiver()
         super.onCreate()
+        migrateLegacyReturnKeyAsEnterOnce()
         Timber.d("onCreate")
         decorView = window.window!!.decorView
         contentView = decorView.findViewById(android.R.id.content)
@@ -714,14 +721,23 @@ open class TrimeInputMethodService : LifecycleInputMethodService() {
     }
 
     /**
-     * 派发一次「发送类」IME 动作，并在应用没有真正接住时回退到真实 Enter。
-     *
-     * 串流转发输入框（如 UU 远程的 1×1 隐藏 EditText，inputType=0x80001 /
-     * imeOptions=0x4000004）是**能读回文本**的，所以「读不回状态」那条判据抓不到它；
-     * 但它的 onEditorAction 什么都不做，performEditorAction 却照样返回 true。
-     * 只看返回值区分不出「真的发了」和「被吞了」：动作前后各读一次光标前文本，
-     * 文本一字未变就说明动作没落地，改发真实 Enter（串流应用会把它转发到远端，
-     * 聊天的常规 App 发送后会清空输入框，文本变了就不会走到回退）。
+     * 一次性清理旧版本为 UU 远程引导开启的全局 raw Enter 偏好。
+     * 只迁移一次：之后若用户主动再开该开关，显示侧与行为侧仍同步尊重它。
+     */
+    private fun migrateLegacyReturnKeyAsEnterOnce() {
+        val sp = PreferenceManager.getDefaultSharedPreferences(this)
+        val migrated = sp.getBoolean(RETURN_AS_ENTER_MIGRATED_KEY, false)
+        if (EditorEnterAction.shouldClearLegacyReturnAsEnter(migrated, prefs.keyboard.returnKeyAsEnter.getValue())) {
+            prefs.keyboard.returnKeyAsEnter.setValue(false)
+        }
+        if (!migrated) sp.edit().putBoolean(RETURN_AS_ENTER_MIGRATED_KEY, true).apply()
+    }
+
+    /**
+     * 派发 SEND：performEditorAction 返回 true 不代表 App 真处理了（串流会假返回 true），
+     * 但返回 true 后立刻同步读文本又会把异步清空输入框的正常 App 误判成「被吞」。
+     * 因此只在返回 false 时立即回退；返回 true 时延迟 [SEND_ACTION_VERIFY_MS] 再核对文本。
+     * 期间若有新输入（returnActionSeq 自增）或切换了 InputConnection，则放弃回退。
      */
     private fun dispatchSendAction(action: Int) {
         val ic = currentInputConnection
@@ -729,17 +745,23 @@ open class TrimeInputMethodService : LifecycleInputMethodService() {
             sendDownUpKeyEvents(KeyEvent.KEYCODE_ENTER)
             return
         }
+        val seq = ++returnActionSeq
         val before = ic.getTextBeforeCursor(1, 0)?.toString()
         val handled = ic.performEditorAction(action)
-        val after = ic.getTextBeforeCursor(1, 0)?.toString()
-        val unchanged = before != null && after != null && before == after
-        val swallowed = !handled || unchanged
-        Timber.i(
-            "returnKey: action=$action handled=$handled before=[$before] after=[$after] swallowed=$swallowed",
-        )
-        if (swallowed) {
-            Timber.i("returnKey: action $action swallowed -> raw ENTER")
+        Timber.i("returnKey: send action=$action handled=$handled seq=$seq")
+        if (!handled) {
             sendDownUpKeyEvents(KeyEvent.KEYCODE_ENTER)
+            return
+        }
+        lifecycleScope.launch {
+            delay(SEND_ACTION_VERIFY_MS)
+            if (seq != returnActionSeq || currentInputConnection !== ic) return@launch
+            val after = ic.getTextBeforeCursor(1, 0)?.toString()
+            val fallback = EditorEnterAction.shouldFallbackToEnter(true, before, after)
+            Timber.i("returnKey: deferred send check seq=$seq before=[$before] after=[$after] fallback=$fallback")
+            if (fallback) {
+                sendDownUpKeyEvents(KeyEvent.KEYCODE_ENTER)
+            }
         }
     }
 
@@ -748,107 +770,41 @@ open class TrimeInputMethodService : LifecycleInputMethodService() {
         val hadSuggestions = EnglishSuggestion.isActive
         EnglishSuggestion.reset()
         if (hadSuggestions) refreshEnglishCandidates()
-        // 用户显式开启「回车键直接发真实 Enter」时优先。远程桌面/串流类应用
-        // （如 uu远程）不实现 onEditorAction，派发 IME 动作只会静默失败：
-        // 键面有反应、远端收不到，表现为「按了发送什么都没发生」。
-        if (prefs.keyboard.returnKeyAsEnter.getValue()) {
-            Timber.i("returnKey: forced raw ENTER by preference")
-            sendDownUpKeyEvents(KeyEvent.KEYCODE_ENTER)
-            return
-        }
-        // 读不回输入框状态，说明这是远程桌面/串流（如 UU 远程）的转发输入框。
-        // 这类 App 的 InputConnection 会把 performEditorAction 收下并返回 true，
-        // 实际却什么都不做——「按了发送毫无反应」正是返回值不可信的后果。
-        // 它们只能靠真实 Enter 键，就别再走动作派发这条路了。
-        val probe = currentInputConnection
-        if (probe != null && probe.getTextBeforeCursor(1, 0) == null) {
-            Timber.i("returnKey: state not readable -> raw ENTER")
-            sendDownUpKeyEvents(KeyEvent.KEYCODE_ENTER)
-            return
-        }
-        // 同一处 null 风险的第二个入口：`run` 作用在可空平台上，null 时同样会 NPE。
-        // 拿不到 EditorInfo 就退化成普通回车，别让整个输入法崩掉。
         val info =
             currentInputEditorInfo ?: run {
                 Timber.i("returnKey: no EditorInfo -> raw ENTER")
                 sendDownUpKeyEvents(KeyEvent.KEYCODE_ENTER)
                 return
             }
+        val spec =
+            EditorEnterAction.resolve(
+                inputType = info.inputType,
+                imeOptions = info.imeOptions,
+                actionId = info.actionId,
+                actionLabel = info.actionLabel,
+                returnAsEnter = prefs.keyboard.returnKeyAsEnter.getValue(),
+            )
         Timber.i(
-            "returnKey: inputType=0x${info.inputType.toString(16)} imeOptions=0x${info.imeOptions.toString(16)}" +
-                " actionId=${info.actionId} actionLabel=${info.actionLabel}",
+            "returnKey: spec=$spec inputType=0x${info.inputType.toString(16)}" +
+                " imeOptions=0x${info.imeOptions.toString(16)} actionId=${info.actionId}",
         )
-        info.run {
-            val ic = currentInputConnection
-            // 自定义动作优先：App 用 NO_ENTER_ACTION + actionId/actionLabel 声明的「发送」，
-            // 必须在下面的 NO_ENTER_ACTION 早退之前处理。否则这个分支永远走不到，
-            // 按下只插入换行、发不出去（发送键被显示成换行的同一个根因）。
-            if (actionId != EditorInfo.IME_ACTION_UNSPECIFIED && !actionLabel.isNullOrEmpty()) {
-                Timber.i("returnKey: custom action actionId=$actionId")
-                if (actionId == EditorInfo.IME_ACTION_SEND) {
-                    dispatchSendAction(actionId)
-                } else {
-                    // performEditorAction 会如实返回「应用有没有接住这个动作」。远程桌面/串流
-                    // 类应用（如 UU 远程）不实现 onEditorAction，返回 false 时若不回退，
-                    // 表现就是「按了发送什么都没发生」。
-                    val handled = ic?.performEditorAction(actionId) ?: false
-                    if (!handled) {
-                        Timber.i("returnKey: custom action rejected -> raw ENTER")
-                        sendDownUpKeyEvents(KeyEvent.KEYCODE_ENTER)
-                    }
-                }
-                return
-            }
-            if (inputType and InputType.TYPE_MASK_CLASS == InputType.TYPE_NULL) {
-                Timber.i("returnKey: TYPE_NULL -> raw ENTER")
+        val action = spec.editorAction
+        if (action == null) {
+            sendDownUpKeyEvents(KeyEvent.KEYCODE_ENTER)
+            return
+        }
+        val ic = currentInputConnection
+        if (ic == null) {
+            sendDownUpKeyEvents(KeyEvent.KEYCODE_ENTER)
+            return
+        }
+        if (spec.isSendAttempt) {
+            dispatchSendAction(action)
+        } else {
+            val handled = ic.performEditorAction(action)
+            if (!handled) {
+                Timber.i("returnKey: action $action rejected -> raw ENTER")
                 sendDownUpKeyEvents(KeyEvent.KEYCODE_ENTER)
-                return
-            }
-            // 不再因 IME_FLAG_NO_ENTER_ACTION 早退：多行输入框会被框架自动补上该标志，
-            // 但 App 声明的 SEND/DONE/SEARCH 仍然是想让用户按的「发送」。只有完全
-            // 没有动作（UNSPECIFIED/NONE）时才退回真回车。
-            when (val action = imeOptions and EditorInfo.IME_MASK_ACTION) {
-                EditorInfo.IME_ACTION_UNSPECIFIED -> {
-                    // 多行文本框 + App 没声明动作（框架补的 NO_ENTER_ACTION）：
-                    // 聊天类 App 期待的是「发送」，回车键标签也显示「发送」，
-                    // 这里派发 IME_ACTION_SEND 与之对应，而不是插一个换行。
-                    val multiLineText =
-                        inputType and InputType.TYPE_MASK_CLASS == InputType.TYPE_CLASS_TEXT &&
-                            inputType and InputType.TYPE_TEXT_FLAG_MULTI_LINE != 0
-                    if (multiLineText && imeOptions and EditorInfo.IME_FLAG_NO_ENTER_ACTION != 0) {
-                        Timber.i("returnKey: multiline w/o action -> performEditorAction SEND")
-                        // 串流转发输入框不实现 onEditorAction：performEditorAction 返回
-                        // true 却什么都没做，要按效果（文本是否变化）判断是否被吞。
-                        dispatchSendAction(EditorInfo.IME_ACTION_SEND)
-                    } else {
-                        Timber.i("returnKey: action unspecified -> raw ENTER")
-                        sendDownUpKeyEvents(KeyEvent.KEYCODE_ENTER)
-                    }
-                }
-
-                // IME_ACTION_NONE 是 App 显式声明的「没有动作」，绝不能当发送：
-                // 多行输入框里按下就应该老老实实插一个换行。
-                EditorInfo.IME_ACTION_NONE -> {
-                    Timber.i("returnKey: action none -> raw ENTER")
-                    sendDownUpKeyEvents(KeyEvent.KEYCODE_ENTER)
-                }
-
-                else -> {
-                    Timber.i("returnKey: performEditorAction action=$action")
-                    if (action == EditorInfo.IME_ACTION_SEND) {
-                        // 发送动作单独走效果校验：串流转发输入框（如 UU 远程的
-                        // 1×1 隐藏 EditText）能读回文本、performEditorAction 也
-                        // 返回 true，但 onEditorAction 什么都不做。发送前后文本
-                        // 一字未变就说明动作被吞，改发真实 Enter。
-                        dispatchSendAction(action)
-                    } else {
-                        val handled = ic?.performEditorAction(action) ?: false
-                        if (!handled) {
-                            Timber.i("returnKey: action rejected -> raw ENTER")
-                            sendDownUpKeyEvents(KeyEvent.KEYCODE_ENTER)
-                        }
-                    }
-                }
             }
         }
     }
@@ -934,9 +890,6 @@ open class TrimeInputMethodService : LifecycleInputMethodService() {
         val (dX, dY) = decorLocation
         anchorPosition.offset(-dX, -dY)
         candidatesView?.updateCursorAnchor(anchorPosition, contentSize)
-        // 光标放大镜贴在正文插入点上：锚点在这里还原成屏幕坐标再交出去，
-        // 因为它要贴的是目标 App 的正文，不是输入法窗口内部。
-        inputView?.updateCursorAnchor(anchorPosition.left + dX, anchorPosition.top + dY, anchorPosition.bottom + dY)
     }
 
     override fun onUpdateSelection(
@@ -1198,6 +1151,7 @@ open class TrimeInputMethodService : LifecycleInputMethodService() {
     override fun onFinishInputView(finishingInput: Boolean) {
         Timber.d("onFinishInputView: finishingInput=$finishingInput")
         beginNewInputSession()
+        returnActionSeq++
         // 键盘收起时语音不能还在后台录音：取消本次识别并释放识别器
         voiceInputController?.cancel()
         // 没有空格/标点收尾的最后一个词，也要在离开输入框前结算。
@@ -1230,6 +1184,7 @@ open class TrimeInputMethodService : LifecycleInputMethodService() {
     fun hasComposition(): Boolean = composingText.isNotEmpty()
 
     fun commitText(text: String) {
+        returnActionSeq++
         val ic = currentInputConnection ?: return
 
         // 英文纠错必须在词边界字符上屏前执行：
@@ -1357,18 +1312,23 @@ open class TrimeInputMethodService : LifecycleInputMethodService() {
         if (!ic.getSelectedText(0).isNullOrEmpty()) return false
         val after = ic.getTextAfterCursor(1, 0)
         if (!after.isNullOrEmpty()) return false
-        ic.beginBatchEdit()
-        // 分两次提交，让光标自然落在两个符号中间：
-        // 先上屏开符号（光标停在其后），再上屏闭符号并把 newCursorPosition 设为 0，
-        // 光标就停在闭符号之前。
-        // ⚠ 不能用 sendKeyEvent(KEYCODE_DPAD_LEFT) 把光标左移一格：串流/远程桌面
-        // （如 UU 远程）的转发输入框会吞掉真实按键事件，结果括号补全了、光标却停在
-        // 右括号之后，再打字就跑出括号外。
-        ic.commitText(open, 1)
-        ic.commitText(close, 0)
-        ic.endBatchEdit()
-        return true
+        // 一次提交整对再显式 setSelection：不依赖会被吞的 DPAD 按键，也不在 batch 里连写两次。
+        return PairedTextCommit.commit(
+            open = open,
+            close = close,
+            beginBatch = { ic.beginBatchEdit() },
+            endBatch = { ic.endBatchEdit() },
+            commitText = { text, ncp -> ic.commitText(text, ncp) },
+            setSelection = { start, end -> ic.setSelection(start, end) },
+            currentAbsCursor = { currentAbsCursor(ic) },
+        )
     }
+
+    /** 绝对光标位置：按 AOSP ExtractedText 定义真实位置是 startOffset + selectionStart。 */
+    private fun currentAbsCursor(ic: InputConnection): Int? = runCatching {
+        val et = ic.getExtractedText(ExtractedTextRequest(), 0)
+        if (et != null && et.selectionStart >= 0) et.startOffset + et.selectionStart else null
+    }.getOrNull()
 
     /**
      * 执行一次英文纠错：删掉已上屏的原词，重新输入正确的。

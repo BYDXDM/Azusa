@@ -1,5 +1,17 @@
 # DELETED.md — 死代码判定与证据（分支 feat/perf-clean）
 
+## 2026-12-24 空格触控板重做连带删除（fix/ime-four-ux）
+
+用户拍板改为「纯 iPhone 触控板」（键帽平滑淡出露出键盘背景，去掉放大镜气泡，不再盖纯色矩形）。
+三查在改动前实跑：代码引用仅 `KeyView` / `KeyboardView` / `KeyboardPage` / `InputView` 的字段、DI 绑定与参数传递（已全部同步拆除）；
+`fitSuffix` / `FittedTextCache` 仅被自身与 `CursorLoupeFitSuffixTest` 引用；`res/`、Manifest、`jni`、`assets`、proguard、`tools`、`script`、`codegen` 命中均为 0。
+
+| 删除文件 | 原因 |
+|---|---|
+| `app/src/main/java/com/osfans/trime/ime/keyboard/TrackpadUi.kt` | 纯色矩形遮盖层移除，改由 `KeyboardView.setTrackpadMode` 对子键做 alpha 淡出 |
+| `app/src/main/java/com/osfans/trime/ime/keyboard/CursorLoupeUi.kt` | 空格触控板放大镜气泡移除（不再走 Rime/光标锚点气泡） |
+| `app/src/test/java/com/osfans/trime/ime/keyboard/CursorLoupeFitSuffixTest.kt` | 仅测试上述被删 `CursorLoupeUi.kt` 内私有排版辅助函数 |
+
 判定标准：**三处检查同时为空**才判死并删除；任何一处有命中就转「存疑保留」。
 - 查一（符号/类名）：`git grep -n -I <名字> -- .`（全仓：app / build-logic / codegen / tools / docs）。
 - 查二（字符串形式引用）：同一条 grep 覆盖反射调用名、intent action、XML/主题里按名字写死的注册名；本仓库主题与布局是 `*.yaml`/`res/xml`，本次所有目标在这两处均 0 命中。

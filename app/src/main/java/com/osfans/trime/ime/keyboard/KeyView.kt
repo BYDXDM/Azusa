@@ -22,6 +22,7 @@ import com.osfans.trime.data.theme.AdaptiveContrast
 import com.osfans.trime.data.theme.ColorManager
 import com.osfans.trime.data.theme.Theme
 import com.osfans.trime.ime.core.TrimeInputMethodService
+import com.osfans.trime.ime.feedback.InputFeedbackManager
 import com.osfans.trime.ime.popup.PopupAction
 import com.osfans.trime.ime.popup.PopupDelegate
 import com.osfans.trime.util.isAsciiPrintable
@@ -48,13 +49,9 @@ class KeyView(
 
     private val deletedTextBuffer = ArrayDeque<String>()
 
-    /** iOS 式光标放大镜，长按空格拖动光标期间贴在正文光标处显示（全局唯一，挂在 InputView 根上）。 */
-    private val loupe: CursorLoupeUi?
-        get() = keyboardView.loupe
-
-    /** 触摸板覆盖层：长按拖动期间盖住键盘，键帽隐去（与光标条同步显隐）。 */
-    private val trackpad: TrackpadUi?
-        get() = keyboardView.trackpad
+    private val trackpadStepper by lazy {
+        TrackpadStepper(stepPx = 10f * resources.displayMetrics.density, maxStepsPerEvent = 20)
+    }
 
     private var keyPressed = false
     override fun isPressed(): Boolean = keyPressed
@@ -114,6 +111,7 @@ class KeyView(
         isRepeatable = key.click?.isRepeatable ?: false
         isSlideCursor = key.click?.isSlideCursor ?: false
         isSlideDelete = key.click?.isSlideDelete ?: false
+        isHoldVoice = key.click?.command == MODE_VOICE_COMMAND
         hasLongPress = key.hasAction(KeyBehavior.LONG_CLICK)
         hasDouble = key.hasAction(KeyBehavior.DOUBLE_CLICK)
         hasLazyDouble = key.hasAction(KeyBehavior.LAZY_DOUBLE_CLICK)
@@ -196,19 +194,37 @@ class KeyView(
             showPopupPreview(direction)
         }
 
-        onSlideCursorArmed = {
-            trackpad?.show()
-            loupe?.show()
+        onSlideCursorArmed = { x, y ->
+            trackpadStepper.reset(x, y)
+            setPressedState(false)
+            dismissPopupPreview()
+            keyboardView.setTrackpadMode(true)
+        }
+
+        onTrackpadMove = { x, y ->
+            val steps = trackpadStepper.move(x, y)
+            if (steps.dx != 0 || steps.dy != 0) moveTrackpadCursor(steps)
+        }
+
+        onTrackpadEnd = {
+            keyboardView.setTrackpadMode(false)
+            setPressedState(false)
+            if (keyboard.firstPressedKeyIndex == id) keyboard.firstPressedKeyIndex = -1
+        }
+
+        onHoldVoiceStart = {
+            keyboardActionListener.onVoiceHoldStart()
+        }
+
+        onHoldVoiceEnd = {
+            keyboardActionListener.onVoiceHoldEnd()
+            setPressedState(false)
+            dismissPopupPreview()
+            if (keyboard.firstPressedKeyIndex == id) keyboard.firstPressedKeyIndex = -1
         }
 
         onSlide = { delta, _, _ ->
-            if (isSlideCursor) {
-                when {
-                    delta > 0 -> keyboardActionListener.onAction(theme.resolveAction("Right"))
-                    delta < 0 -> keyboardActionListener.onAction(theme.resolveAction("Left"))
-                }
-                if (delta != 0) loupe?.refresh()
-            } else if (isSlideDelete) {
+            if (isSlideDelete) {
                 val ic = service.currentInputConnection
                 when {
                     delta < 0 -> {
@@ -256,9 +272,17 @@ class KeyView(
             deletedTextBuffer.clear()
             setPressedState(false)
             dismissPopupPreview()
-            loupe?.hide()
-            trackpad?.hide()
+            keyboardView.setTrackpadMode(false)
         }
+    }
+
+    /** 触控板二维移动：直接发给目标 InputConnection，不绕 Rime 按键队列，并给一次轻震动。 */
+    private fun moveTrackpadCursor(steps: TrackpadSteps) {
+        val horizontalKey = if (steps.dx < 0) KeyEvent.KEYCODE_DPAD_LEFT else KeyEvent.KEYCODE_DPAD_RIGHT
+        val verticalKey = if (steps.dy < 0) KeyEvent.KEYCODE_DPAD_UP else KeyEvent.KEYCODE_DPAD_DOWN
+        repeat(kotlin.math.abs(steps.dx)) { service.sendDownUpKeyEvent(horizontalKey) }
+        repeat(kotlin.math.abs(steps.dy)) { service.sendDownUpKeyEvent(verticalKey) }
+        InputFeedbackManager.keyPressVibrate(this)
     }
 
     fun setPressedState(pressed: Boolean) {

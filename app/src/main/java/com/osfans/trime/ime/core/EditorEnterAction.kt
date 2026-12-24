@@ -4,43 +4,96 @@ package com.osfans.trime.ime.core
 import android.text.InputType
 import android.view.inputmethod.EditorInfo
 
-/** The action shown on Return and the action sent to the editor share this decision. */
+/**
+ * 回车键「键面文案」与「按下行为」的唯一判定源，显示侧与执行侧共用，杜绝各写一套条件漂移。
+ */
 internal object EditorEnterAction {
-    /** Null means a key event, including a multiline editor's NO_ENTER_ACTION request. */
-    fun resolve(inputType: Int, imeOptions: Int, actionId: Int, actionLabel: CharSequence?): Int? {
-        if (inputType and InputType.TYPE_MASK_CLASS == InputType.TYPE_NULL ||
-            imeOptions and EditorInfo.IME_FLAG_NO_ENTER_ACTION != 0
-        ) {
-            return null
-        }
-        if (!actionLabel.isNullOrEmpty() && actionId != EditorInfo.IME_ACTION_UNSPECIFIED) return actionId
-        return (imeOptions and EditorInfo.IME_MASK_ACTION).takeUnless {
-            it == EditorInfo.IME_ACTION_NONE || it == EditorInfo.IME_ACTION_UNSPECIFIED
-        }
+    enum class Label {
+        APP,
+        DEFAULT,
+        GO,
+        DONE,
+        NEXT,
+        PREVIOUS,
+        SEARCH,
+        SEND,
     }
 
-    /** [mode] retains the theme's enter_label_mode values 0 through 3. */
-    fun label(
-        actionId: Int?,
+    /**
+     * @param editorAction null = 发真实 Enter（换行）；非 null = performEditorAction(editorAction)。
+     * @param isSendAttempt true 时 performEditorAction 成功后须延迟按效果校验，被串流吞掉才回退真实 Enter。
+     */
+    data class Spec(
+        val editorAction: Int?,
+        val isSendAttempt: Boolean,
+        val label: Label,
+        val appLabel: String? = null,
+    )
+
+    fun resolve(
+        inputType: Int,
+        imeOptions: Int,
+        actionId: Int,
         actionLabel: CharSequence?,
-        mode: Int,
-        defaultLabel: String,
-        standardLabel: (Int) -> String?,
-    ): String {
-        if (actionId == null) return defaultLabel
-        val appLabel = actionLabel?.toString()?.takeIf { it.isNotEmpty() }
-        return when (mode) {
-            // Only app labels: a missing label must not be rendered as the literal "null".
-            1 -> appLabel ?: defaultLabel
+        returnAsEnter: Boolean = false,
+    ): Spec {
+        if (returnAsEnter) return Spec(null, false, Label.DEFAULT)
 
-            // App first, then the theme's label for the action that will actually be sent.
-            2 -> appLabel ?: standardLabel(actionId) ?: defaultLabel
+        if (actionId != EditorInfo.IME_ACTION_UNSPECIFIED && !actionLabel.isNullOrEmpty()) {
+            return Spec(
+                editorAction = actionId,
+                isSendAttempt = actionId == EditorInfo.IME_ACTION_SEND,
+                label = Label.APP,
+                appLabel = actionLabel.toString(),
+            )
+        }
 
-            // Theme first, with an app label for actions outside the standard action set.
-            3 -> standardLabel(actionId) ?: appLabel ?: defaultLabel
+        if (inputType and InputType.TYPE_MASK_CLASS == InputType.TYPE_NULL) {
+            return Spec(null, false, Label.DEFAULT)
+        }
 
-            // Never use app labels, including an invalid theme mode's existing fallback.
-            else -> standardLabel(actionId) ?: defaultLabel
+        val action = imeOptions and EditorInfo.IME_MASK_ACTION
+        return when (action) {
+            EditorInfo.IME_ACTION_SEND -> Spec(action, true, Label.SEND)
+
+            EditorInfo.IME_ACTION_DONE -> Spec(action, false, Label.DONE)
+
+            EditorInfo.IME_ACTION_GO -> Spec(action, false, Label.GO)
+
+            EditorInfo.IME_ACTION_NEXT -> Spec(action, false, Label.NEXT)
+
+            EditorInfo.IME_ACTION_PREVIOUS -> Spec(action, false, Label.PREVIOUS)
+
+            EditorInfo.IME_ACTION_SEARCH -> Spec(action, false, Label.SEARCH)
+
+            EditorInfo.IME_ACTION_NONE -> Spec(null, false, Label.DEFAULT)
+
+            EditorInfo.IME_ACTION_UNSPECIFIED -> {
+                if (inputType and InputType.TYPE_MASK_CLASS == InputType.TYPE_CLASS_TEXT) {
+                    Spec(EditorInfo.IME_ACTION_SEND, true, Label.SEND)
+                } else {
+                    Spec(null, false, Label.DEFAULT)
+                }
+            }
+
+            else -> Spec(action, false, Label.DEFAULT)
         }
     }
+
+    /**
+     * performEditorAction 返回 false 说明被明确拒绝，立即回退；
+     * 返回 true 时必须等到应用异步处理完（由调用方延迟后调用）再看：
+     * 只有原本非空草稿一字未变才判定被吞。空草稿原样不变不算失败（例如空草稿发送被忽略）。
+     */
+    fun shouldFallbackToEnter(
+        handled: Boolean,
+        before: String?,
+        after: String?,
+    ): Boolean = !handled || (before != null && before.isNotEmpty() && before == after)
+
+    /** 一次性清理旧版本为了 UU 远程而开过的全局 raw Enter 开关，避免升级后仍劫持正常 App。 */
+    fun shouldClearLegacyReturnAsEnter(
+        alreadyMigrated: Boolean,
+        stored: Boolean,
+    ): Boolean = !alreadyMigrated && stored
 }

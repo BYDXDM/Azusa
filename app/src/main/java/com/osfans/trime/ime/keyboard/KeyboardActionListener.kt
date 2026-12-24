@@ -57,4 +57,10 @@ interface KeyboardActionListener {
 
     /** 按住类按键松手（含手势取消）。与 [onActionPressStart] 成对出现。 */
     fun onActionRelease(action: KeyAction) = Unit
+
+    /** 「点按中英 / 长按语音」合并键到达长按阈值：开始收音。 */
+    fun onVoiceHoldStart() = Unit
+
+    /** 长按语音结束（松手或取消）：必须直接停止收音，不进入免提。 */
+    fun onVoiceHoldEnd() = Unit
 }

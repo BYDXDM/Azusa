@@ -274,6 +274,8 @@ fallback_colors:
 preset_keys:
   # ---- 中英切换：参考图底栏第 6 键 ----
   Mode_switch: { toggle: ascii_mode, send: SWITCH_CHARSET, states: [ 中, EN ] }
+  # 中英 + 语音合并键：点按切 ascii_mode（显示 中/EN），长按说话、松手即停（command: mode_voice 由手势识别）。
+  ModeVoice: { toggle: ascii_mode, send: FUNCTION, command: mode_voice, states: [ 中, EN ] }
   # ---- 键盘切换 ----
   # ---- 符号分组页签（panels.yaml 里每组末行引用）----
   Keyboard_symbols: { label: '符', send: Eisu_toggle, select: symbols }
@@ -312,17 +314,13 @@ preset_keys:
   Deploy: { label: 部署, send: FUNCTION, command: apply, option: "DEPLOY" }
   Sync: { label: 同步, send: FUNCTION, command: apply, option: "SYNC_USER_DATA" }
 
-  # ---- 空格：长按拖动光标（iOS 手感）----
-  # slide_cursor: true 会让按住空格左右拖动时发送 ← → 移动光标。
-  # Trime 源码 KeyView.kt:135 的 onSlide 回调直接处理，无需改代码。
-  # repeatable: true 让长按后持续触发，拖动更顺滑。
-  #
-  # ⚠ 注意 GestureFrame.kt:121 的坑：isLongPressed 为真时不触发 swipe，
-  #   所以空格不能再配 long_click（会吃掉拖动）。原来配的 VOICE_ASSIST 已移除。
+  # ---- 空格：长按拖动光标（iPhone 触控板手感）----
+  # slide_cursor: true 让长按空格进入触控板，手指二维滑动直接移动光标。
+  # repeatable 必须 false：长按空格是进触控板，不是连续打空格。
   space_cursor:
     label: 空格
     send: space
-    repeatable: true
+    repeatable: false
     functional: false
     slide_cursor: true
 
@@ -344,13 +342,9 @@ preset_keys:
   #     - 只 clearComposition() 又清不掉已上屏的正文。
   ClearAll: { label: 清空, send: FUNCTION, command: clear_all }
 
-  # ★ 语音键：按住说话，松手把识别结果上屏
-  #   （com.osfans.trime.ime.voice.VoiceInputController，结果走 commitText，不新起界面）。
-  #   send 用 FUNCTION + command: voice → KeyAction.kt 给出 KEYCODE_FUNCTION，
-  #   由 CommonKeyboardActionListener.handleFunctionCommand 的 voice 分支接住。
-  #   按住/松手另走 KeyView 的按下钩子（KeyboardActionListener.onActionPressStart）。
-  #   ⚠ 这里**不能**配 long_click：按住不放才是「一直收音」，长按动作会把它顶掉。
-  Voice: { label: 语音, send: FUNCTION, command: voice }
+  # ★ 长按回车 = 直接换行（commit "\n"，连组词态先结清再插入；串流也能收到文本换行）。
+  #   label '↵' 同时作为回车键右上角小角标提示「长按换行」。
+  ReturnNewline: { label: '↵', commit: "\n" }
 
   # ===========================================================================
   #  以下预设从上游 Trime 补回（定义取自上游 trime.yaml L878-L913）
@@ -395,7 +389,7 @@ preset_keyboards:
   #  第1行 Q..P     : 10 键, 每键下滑出数字 1-0
   #  第2行 A..L     : 半键内缩 + 9 键 + 半键 = 100
   #  第3行 Z..M     : Shift(15) + 7键(70) + BackSpace(15) = 100
-  #  第4行 功能栏   : 符(10) 123(10) ，(10) 空格(30) 。(10) 中英(15) 换行(15) = 100
+  #  第4行 功能栏   : 符(10) 123(10) ，(10) 空格(30) 。(10) 中英语音(10) 发送/换行(20) = 100
   # =========================================================================
   my_pinyin:
     name: 拼音26键
@@ -465,18 +459,17 @@ preset_keyboards:
     - { click: backspace_clear, swipe_up: ClearAll, swipe_left: BackToPreviousSyllable, width: 15 }
 
     # ---------------- 第 4 行：底栏 ----------------
-    # 符(10) 123(10) ，(10) 空格(30) 。(10) 语音(10) 中英(10) 换行(10) = 100
+    # 符(10) 123(10) ，(10) 空格(30) 。(10) 中英语音(10) 发送/换行(20) = 100
     # 符 / 123 是相邻键，可直接点；互相写 long_click 会让 Key.symbolLabel
     # 回落到长按动作的 label，两个键右上角各自显示对方，反而分不清。
     # 长按「符」仍开剪贴板，但不再在键顶角标出「剪贴」二字（hide_symbol）。
     - { click: Keyboard_symbols, long_click: clipboard_window, hide_symbol: true }
     - { click: Keyboard_number }
     - { click: ',', label: '，', long_click: '<', swipe_up: '〈' }
-    - { click: space_cursor, width: 30 }                 # 长按拖动移动光标
+    - { click: space_cursor, width: 30 }                 # 长按进入触控板移动光标
     - { click: { commit: '.' }, label: '。', long_click: { commit: '。' }, swipe_up: '〉' }
-    - { click: Voice, width: 10 }                        # 按住说话，松手上屏
-    - { click: Mode_switch, long_click: Menu, width: 10 }
-    - { click: Return, composing: Return1, long_click: CommitComment, width: 10 }
+    - { click: ModeVoice, label_symbol: '麦', width: 10 } # 点按切中英，长按语音松手结束
+    - { click: Return, composing: Return1, long_click: ReturnNewline, width: 20 } # 点按发送/动作，长按换行
 
   # =========================================================================
   #  英文 26 键
@@ -545,8 +538,8 @@ preset_keyboards:
     - { click: ',', label: ',', long_click: '<', swipe_up: '〈' }
     - { click: space_cursor, width: 30 }
     - { click: '.', label: '.', long_click: '>', swipe_up: '〉' }
-    - { click: Mode_switch, long_click: Menu, width: 15 }
-    - { click: Return, composing: Return1, long_click: CommitComment, width: 15 }
+    - { click: ModeVoice, label_symbol: '麦', width: 10 } # 与中文键盘一致的合并键
+    - { click: Return, composing: Return1, long_click: ReturnNewline, width: 20 }
 
 
     # =========================================================================

@@ -6,131 +6,94 @@ import android.view.inputmethod.EditorInfo
 import io.kotest.core.spec.style.StringSpec
 import io.kotest.matchers.shouldBe
 
-private val enterThemeLabels = mapOf(
-    EditorInfo.IME_ACTION_GO to "Theme go",
-    EditorInfo.IME_ACTION_SEARCH to "Theme search",
-    EditorInfo.IME_ACTION_SEND to "Theme send",
-    EditorInfo.IME_ACTION_NEXT to "Theme next",
-    EditorInfo.IME_ACTION_DONE to "Theme done",
-    EditorInfo.IME_ACTION_PREVIOUS to "Theme previous",
-)
-
-private fun enterLabel(action: Int?, appLabel: CharSequence?, mode: Int): String = EditorEnterAction.label(action, appLabel, mode, "Theme return", enterThemeLabels::get)
-
 class EditorEnterActionTest :
     StringSpec({
-        "standard actions use their matching theme labels after unrelated option flags are masked" {
-            for ((id, expectedLabel) in enterThemeLabels) {
-                val action = EditorEnterAction.resolve(
-                    InputType.TYPE_CLASS_TEXT,
-                    id or EditorInfo.IME_FLAG_NO_EXTRACT_UI or EditorInfo.IME_FLAG_NAVIGATE_NEXT,
-                    EditorInfo.IME_ACTION_UNSPECIFIED,
-                    null,
-                )
-                action shouldBe id
-                enterLabel(action, null, 0) shouldBe expectedLabel
-            }
+        val text = InputType.TYPE_CLASS_TEXT
+        val multi = text or InputType.TYPE_TEXT_FLAG_MULTI_LINE
+
+        "显式 SEND 忽略 NO_ENTER_ACTION 派发 SEND 并走发送校验，键面标签为发送" {
+            val spec = EditorEnterAction.resolve(text, EditorInfo.IME_ACTION_SEND or EditorInfo.IME_FLAG_NO_ENTER_ACTION, 0, null)
+            spec.editorAction shouldBe EditorInfo.IME_ACTION_SEND
+            spec.isSendAttempt shouldBe true
+            spec.label shouldBe EditorEnterAction.Label.SEND
         }
 
-        "NONE and UNSPECIFIED send a Return key and show the default instead of an app label" {
-            for (id in listOf(EditorInfo.IME_ACTION_NONE, EditorInfo.IME_ACTION_UNSPECIFIED)) {
-                val action = EditorEnterAction.resolve(InputType.TYPE_CLASS_TEXT, id, 0, "App action")
-                action shouldBe null
-                for (mode in 0..3) enterLabel(action, "App action", mode) shouldBe "Theme return"
-            }
+        "多行 UNSPECIFIED 带 NO_ENTER_ACTION 尝试 SEND，而不是直接换行" {
+            val spec = EditorEnterAction.resolve(text, EditorInfo.IME_ACTION_UNSPECIFIED or EditorInfo.IME_FLAG_NO_ENTER_ACTION, 0, null)
+            spec.editorAction shouldBe EditorInfo.IME_ACTION_SEND
+            spec.isSendAttempt shouldBe true
+            spec.label shouldBe EditorEnterAction.Label.SEND
         }
 
-        "a labeled nonstandard custom ID wins over the search option for both action and label" {
-            val action = EditorEnterAction.resolve(InputType.TYPE_CLASS_TEXT, EditorInfo.IME_ACTION_SEARCH, 42, "Approve")
-            action shouldBe 42
-            // Mode 0 must not misleadingly show Search for a custom action it cannot name.
-            enterLabel(action, "Approve", 0) shouldBe "Theme return"
-            for (mode in 1..3) enterLabel(action, "Approve", mode) shouldBe "Approve"
+        "多行无 NO_ENTER_ACTION 的 UNSPECIFIED 文本框同样先尝试 SEND" {
+            val spec = EditorEnterAction.resolve(multi, EditorInfo.IME_ACTION_UNSPECIFIED, 0, null)
+            spec.editorAction shouldBe EditorInfo.IME_ACTION_SEND
+            spec.isSendAttempt shouldBe true
+            spec.label shouldBe EditorEnterAction.Label.SEND
         }
 
-        "a custom ID in the standard action set uses that action's theme label" {
-            val action = EditorEnterAction.resolve(
-                InputType.TYPE_CLASS_TEXT,
-                EditorInfo.IME_ACTION_SEARCH,
-                EditorInfo.IME_ACTION_SEND,
-                "App delivery",
+        "IME_ACTION_NONE 保持换行与默认标签" {
+            val spec = EditorEnterAction.resolve(multi, EditorInfo.IME_ACTION_NONE, 0, null)
+            spec.editorAction shouldBe null
+            spec.isSendAttempt shouldBe false
+            spec.label shouldBe EditorEnterAction.Label.DEFAULT
+        }
+
+        "DONE GO SEARCH NEXT PREVIOUS 按 App 声明动作执行并给出对应标签" {
+            val cases = listOf(
+                EditorInfo.IME_ACTION_DONE to EditorEnterAction.Label.DONE,
+                EditorInfo.IME_ACTION_GO to EditorEnterAction.Label.GO,
+                EditorInfo.IME_ACTION_SEARCH to EditorEnterAction.Label.SEARCH,
+                EditorInfo.IME_ACTION_NEXT to EditorEnterAction.Label.NEXT,
+                EditorInfo.IME_ACTION_PREVIOUS to EditorEnterAction.Label.PREVIOUS,
             )
-            action shouldBe EditorInfo.IME_ACTION_SEND
-            enterLabel(action, "App delivery", 0) shouldBe "Theme send"
-            enterLabel(action, "App delivery", 1) shouldBe "App delivery"
-            enterLabel(action, "App delivery", 2) shouldBe "App delivery"
-            enterLabel(action, "App delivery", 3) shouldBe "Theme send"
-        }
-
-        "a missing custom label does not make actionId override the standard option" {
-            for (label in listOf(null, "")) {
-                val action = EditorEnterAction.resolve(InputType.TYPE_CLASS_TEXT, EditorInfo.IME_ACTION_SEND, 42, label)
-                action shouldBe EditorInfo.IME_ACTION_SEND
-                enterLabel(action, label, 0) shouldBe "Theme send"
-                enterLabel(action, label, 2) shouldBe "Theme send"
+            for ((action, label) in cases) {
+                val spec = EditorEnterAction.resolve(text, action or EditorInfo.IME_FLAG_NO_ENTER_ACTION, 0, null)
+                spec.editorAction shouldBe action
+                spec.isSendAttempt shouldBe false
+                spec.label shouldBe label
             }
         }
 
-        "an unspecified custom ID retains the editor's standard action" {
-            val action = EditorEnterAction.resolve(
-                InputType.TYPE_CLASS_TEXT,
-                EditorInfo.IME_ACTION_SEARCH,
-                EditorInfo.IME_ACTION_UNSPECIFIED,
-                "Find in document",
-            )
-            action shouldBe EditorInfo.IME_ACTION_SEARCH
-            enterLabel(action, "Find in document", 0) shouldBe "Theme search"
-            enterLabel(action, "Find in document", 2) shouldBe "Find in document"
+        "带非空 actionLabel 的自定义 actionId 优先并显示应用标签，SEND 仍参与校验" {
+            val custom = EditorEnterAction.resolve(text, EditorInfo.IME_ACTION_SEARCH, 42, "Approve")
+            custom.editorAction shouldBe 42
+            custom.label shouldBe EditorEnterAction.Label.APP
+            custom.appLabel shouldBe "Approve"
+
+            val customSend = EditorEnterAction.resolve(text, EditorInfo.IME_ACTION_SEND, EditorInfo.IME_ACTION_SEND, "发送")
+            customSend.editorAction shouldBe EditorInfo.IME_ACTION_SEND
+            customSend.isSendAttempt shouldBe true
+            customSend.label shouldBe EditorEnterAction.Label.APP
+            customSend.appLabel shouldBe "发送"
         }
 
-        "NO_ENTER_ACTION suppresses both standard and custom actions regardless of label mode" {
-            for (custom in listOf(false, true)) {
-                val action = EditorEnterAction.resolve(
-                    InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE,
-                    EditorInfo.IME_ACTION_SEND or EditorInfo.IME_FLAG_NO_ENTER_ACTION,
-                    if (custom) 42 else EditorInfo.IME_ACTION_UNSPECIFIED,
-                    if (custom) "Approve" else null,
-                )
-                action shouldBe null
-                for (mode in 0..3) enterLabel(action, "Approve", mode) shouldBe "Theme return"
-            }
+        "TYPE_NULL 在没有自定义标签动作时保持原始回车" {
+            val spec = EditorEnterAction.resolve(InputType.TYPE_NULL, EditorInfo.IME_ACTION_SEARCH, 0, null)
+            spec.editorAction shouldBe null
+            spec.label shouldBe EditorEnterAction.Label.DEFAULT
         }
 
-        "TYPE_NULL always sends a Return key even when an app supplies an action" {
-            val action = EditorEnterAction.resolve(InputType.TYPE_NULL, EditorInfo.IME_ACTION_SEARCH, 42, "Approve")
-            action shouldBe null
-            for (mode in 0..3) enterLabel(action, "Approve", mode) shouldBe "Theme return"
+        "全局 returnAsEnter 显式开启时才强制真实回车与换行标签" {
+            val spec = EditorEnterAction.resolve(text, EditorInfo.IME_ACTION_SEND, 0, null, returnAsEnter = true)
+            spec.editorAction shouldBe null
+            spec.isSendAttempt shouldBe false
+            spec.label shouldBe EditorEnterAction.Label.DEFAULT
         }
 
-        "a multiline flag alone does not discard an explicit Send action" {
-            val type = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
-            EditorEnterAction.resolve(type, EditorInfo.IME_ACTION_SEND, 0, null) shouldBe EditorInfo.IME_ACTION_SEND
-            EditorEnterAction.resolve(type, EditorInfo.IME_ACTION_UNSPECIFIED, 0, null) shouldBe null
-            enterLabel(EditorInfo.IME_ACTION_SEND, null, 0) shouldBe "Theme send"
+        "发送回退判定：handled=false 立即回退；非空草稿延迟后一字未变才回退；空草稿与已变化不回退" {
+            EditorEnterAction.shouldFallbackToEnter(false, "hi", null) shouldBe true
+            EditorEnterAction.shouldFallbackToEnter(true, "hi", "hi") shouldBe true
+            EditorEnterAction.shouldFallbackToEnter(true, "hi", "") shouldBe false
+            EditorEnterAction.shouldFallbackToEnter(true, "hi", "h") shouldBe false
+            EditorEnterAction.shouldFallbackToEnter(true, "", "") shouldBe false
+            EditorEnterAction.shouldFallbackToEnter(true, null, null) shouldBe false
+            EditorEnterAction.shouldFallbackToEnter(true, null, "") shouldBe false
         }
 
-        "app-only labels never show null while app-preferred mode falls back to the theme action" {
-            for (label in listOf(null, "")) {
-                enterLabel(EditorInfo.IME_ACTION_SEARCH, label, 1) shouldBe "Theme return"
-                enterLabel(EditorInfo.IME_ACTION_SEARCH, label, 2) shouldBe "Theme search"
-            }
-            enterLabel(EditorInfo.IME_ACTION_SEARCH, "App search", 0) shouldBe "Theme search"
-            enterLabel(EditorInfo.IME_ACTION_SEARCH, "App search", 1) shouldBe "App search"
-            enterLabel(EditorInfo.IME_ACTION_SEARCH, "App search", 2) shouldBe "App search"
-            enterLabel(EditorInfo.IME_ACTION_SEARCH, "App search", 3) shouldBe "Theme search"
-        }
-
-        "invalid theme modes retain the existing never-use-app-label fallback" {
-            for (mode in listOf(-1, 4, Int.MAX_VALUE)) {
-                enterLabel(EditorInfo.IME_ACTION_SEARCH, "App search", mode) shouldBe "Theme search"
-                enterLabel(42, "Approve", mode) shouldBe "Theme return"
-            }
-        }
-
-        "a labeled actionId equal to NONE preserves the existing explicit custom-ID dispatch" {
-            val action = EditorEnterAction.resolve(InputType.TYPE_CLASS_TEXT, EditorInfo.IME_ACTION_SEND, EditorInfo.IME_ACTION_NONE, "App action")
-            action shouldBe EditorInfo.IME_ACTION_NONE
-            enterLabel(action, "App action", 2) shouldBe "App action"
-            enterLabel(action, "App action", 0) shouldBe "Theme return"
+        "旧版全局 raw Enter 偏好只在未迁移过时清一次" {
+            EditorEnterAction.shouldClearLegacyReturnAsEnter(alreadyMigrated = false, stored = true) shouldBe true
+            EditorEnterAction.shouldClearLegacyReturnAsEnter(alreadyMigrated = false, stored = false) shouldBe false
+            EditorEnterAction.shouldClearLegacyReturnAsEnter(alreadyMigrated = true, stored = true) shouldBe false
         }
     })

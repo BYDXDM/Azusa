@@ -51,8 +51,6 @@ class KeyboardPage(di: DI) :
     private val commonKeyboardActionListener: CommonKeyboardActionListener by instance()
     private val popup: PopupDelegate by instance()
     private val enterKeyDisplay: EnterKeyDisplayDelegate by instance()
-    private val loupe: CursorLoupeUi by instance()
-    private val trackpad: TrackpadUi by instance()
 
     private val cursorCapsMode: Int
         get() =
@@ -348,8 +346,6 @@ class KeyboardPage(di: DI) :
                     service,
                     keyboardActionListener,
                     enterKeyDisplay,
-                    loupe,
-                    trackpad,
                 )
 
         if (cached == null) {
