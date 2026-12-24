@@ -1154,6 +1154,7 @@ open class TrimeInputMethodService : LifecycleInputMethodService() {
         returnActionSeq++
         // 键盘收起时语音不能还在后台录音：取消本次识别并释放识别器
         voiceInputController?.cancel()
+        ClipboardHelper.onKeyboardHidden()
         // 没有空格/标点收尾的最后一个词，也要在离开输入框前结算。
         englishBuffer.flush()?.let { applyCorrection(it) }
         englishBuffer.clear()

@@ -98,8 +98,11 @@ object ClipboardHelper :
 
     var lastEntity: ClipboardEntity? = null
 
-    /** 建议条放行计数：同一条内容最多送到候选栏两次，换内容重新计数。 */
+    /** 建议条放行计数：按弹键盘会话计次（同一条最多两次），同一会话重复回调只扣一次。 */
     private val suggestionLimiter = ClipboardSuggestionLimiter()
+
+    /** 键盘当前是否可见：收起时只入库，不消耗建议条展示额度、也不启动用户看不见的超时。 */
+    private var keyboardVisible = false
 
     /**
      * 通知监听器「有新剪贴内容」，并受 [ClipboardSuggestionLimiter] 限制：
@@ -108,6 +111,12 @@ object ClipboardHelper :
      */
     private fun updateLastEntity(entity: ClipboardEntity) {
         lastEntity = entity
+        // 键盘收起时收到剪贴事件：照常入库与更新 lastEntity，但用户根本看不到建议条，
+        // 若此时就扣展示次数，等用户打开键盘再补读就会因「已达上限」而永远不弹。
+        if (!keyboardVisible) {
+            Timber.d("updateLastEntity: keyboard hidden, skip suggestion quota for %s", entity.text.take(20))
+            return
+        }
         if (!suggestionLimiter.allow(entity.text)) {
             Timber.d("updateLastEntity: suggestion limit reached for %s", entity.text.take(20))
             return
@@ -123,7 +132,8 @@ object ClipboardHelper :
 
     fun init(context: Context) {
         ClipDatabaseHolder.init(context)
-        clipboardManager.addPrimaryClipChangedListener(this)
+        // 监听器只交给 enabledListener 按开关统一注册/反注册。这里若再无条件 add 一次，
+        // 开启状态下会注册两遍，一次复制触发两次回调、瞬间扣光两次展示额度。
         enabledListener.onChange(enabledPref.key, enabledPref.getValue())
         enabledPref.registerOnChangeListener(enabledListener)
         limitListener.onChange(limitPref.key, limitPref.getValue())
@@ -211,6 +221,8 @@ object ClipboardHelper :
      * 把当前内容送进剪贴板库，所以每次弹键盘都补读一遍不会有副作用。
      */
     fun syncOnKeyboardShown() {
+        keyboardVisible = true
+        suggestionLimiter.beginSession()
         if (!enabledPref.getValue()) {
             Timber.d("syncOnKeyboardShown: clipboard listening disabled")
             return
@@ -227,6 +239,11 @@ object ClipboardHelper :
         }
         Timber.d("syncOnKeyboardShown: text=%s", text.take(20))
         ingest(clip)
+    }
+
+    /** 键盘收起回调：后续剪贴变化只入库，不消耗建议条额度，直到下一次 syncOnKeyboardShown。 */
+    fun onKeyboardHidden() {
+        keyboardVisible = false
     }
 
     private fun ingest(clip: ClipData) {

@@ -289,6 +289,9 @@ class InputBarDelegate(override val di: DI) :
     }
 
     override fun onStartInput(info: EditorInfo) {
+        // 新输入会话先清掉上一次留下的建议态：若本次剪贴已超限不会再来回调，不能残留显示。
+        // 随后 onStartInputView 的 syncOnKeyboardShown 若放行会重新置 true。
+        isClipboardFresh = false
         evalAlwaysUiState()
     }
 
