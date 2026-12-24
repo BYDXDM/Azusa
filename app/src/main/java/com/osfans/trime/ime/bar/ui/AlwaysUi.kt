@@ -10,6 +10,7 @@ import android.widget.ViewAnimator
 import androidx.annotation.DrawableRes
 import androidx.constraintlayout.widget.ConstraintLayout
 import androidx.core.view.children
+import androidx.core.view.isVisible
 import com.osfans.trime.R
 import com.osfans.trime.data.theme.Theme
 import com.osfans.trime.data.theme.ThemeScope
@@ -70,13 +71,10 @@ class AlwaysUi(
 
     val inlineSuggestionsUi = InlineSuggestionsUi(ctx)
 
-    val hideKeyboardButton = ToolButton(ctx, R.drawable.ic_baseline_arrow_drop_down_24, scope)
-
     val floatingToggleButton = ToolButton(ctx, R.drawable.ic_baseline_picture_in_picture_alt_24, scope)
 
     private val rightMostButton =
         ViewAnimator(ctx).apply {
-            add(hideKeyboardButton, lParams(matchParent, matchParent))
             buttonsUi.firstButton?.let { add(it, lParams(matchParent, matchParent)) }
         }
 
@@ -153,7 +151,6 @@ class AlwaysUi(
     /** Restyles the toolbar area after a scheme switch. */
     fun refreshColors() {
         leftMostButton.refreshColors()
-        hideKeyboardButton.refreshColors()
         floatingToggleButton.refreshColors()
         buttonsUi.refreshColors()
         clipboardUi.refreshColors()
@@ -180,9 +177,9 @@ class AlwaysUi(
     }
 
     private fun updateRightMostButton(state: State) {
-        val hasFirstButton = buttonsUi.firstButton != null
-        val showFirst = hasFirstButton && (theme.toolBar.buttons.isNotEmpty() || state != State.Toolbar)
-        rightMostButton.displayedChild = if (showFirst) 1 else 0
+        // 收起键已移到整条 bar 的常驻右端（InputBarDelegate），这里只剩工具条首按钮。
+        // 没有首按钮时整格收起，让悬浮切换钮贴到最右。
+        rightMostButton.isVisible = rightMostButton.childCount > 0
     }
 
     private fun updateLeftMostButton(state: State) {

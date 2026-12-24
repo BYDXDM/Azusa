@@ -14,6 +14,7 @@ import android.view.animation.AnimationUtils
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InlineSuggestion
 import android.view.inputmethod.InlineSuggestionsResponse
+import android.widget.LinearLayout
 import android.widget.ViewAnimator
 import android.widget.inline.InlineContentView
 import androidx.annotation.Keep
@@ -34,6 +35,7 @@ import com.osfans.trime.data.theme.model.effectiveCandidateBarHeight
 import com.osfans.trime.ime.bar.ui.AlwaysUi
 import com.osfans.trime.ime.bar.ui.CandidateUi
 import com.osfans.trime.ime.bar.ui.TabUi
+import com.osfans.trime.ime.bar.ui.ToolButton
 import com.osfans.trime.ime.broadcast.InputBroadcastReceiver
 import com.osfans.trime.ime.candidates.compact.CompactCandidateDelegate
 import com.osfans.trime.ime.core.TrimeInputMethodService
@@ -140,6 +142,14 @@ class InputBarDelegate(override val di: DI) :
         }
     }
 
+    /** 常驻在整条 bar 右端的收起键：工具条/候选栏/页签任何状态都可见、可点、可下滑。 */
+    private val pinnedHideButton: ToolButton by lazy {
+        ToolButton(context, R.drawable.ic_baseline_arrow_drop_down_24, scope).apply {
+            setOnClickListener { service.requestHideSelf(0) }
+            onSwipe = swipeDownHideKeyboardCallback
+        }
+    }
+
     private val alwaysUi: AlwaysUi by lazy {
         AlwaysUi(context, scope) { action ->
             // A touch that started on the toolbar can finish after candidates replace it.
@@ -151,10 +161,6 @@ class InputBarDelegate(override val di: DI) :
                 navigator.open(InputRoute.Switches)
             }
         }.apply {
-            hideKeyboardButton.apply {
-                setOnClickListener { service.requestHideSelf(0) }
-                onSwipe = swipeDownHideKeyboardCallback
-            }
             floatingToggleButton.apply {
                 contentDescription = context.getString(R.string.floating_keyboard_float)
                 setOnClickListener {
@@ -234,25 +240,19 @@ class InputBarDelegate(override val di: DI) :
 
     private fun switchUiByState(state: InputBarStateMachine.State) {
         val index = state.ordinal
-        if (view.displayedChild == index) return
-        val new = view.getChildAt(index)
+        if (animator.displayedChild == index) return
+        val new = animator.getChildAt(index)
         if (new != tabUi.root) {
             tabUi.setBackButtonOnClickListener { }
             tabUi.setTitle("")
             tabUi.removeExternal()
         }
-        view.displayedChild = index
+        animator.displayedChild = index
     }
 
-    val view by lazy {
+    /** 工具条 / 候选栏 / 页签栏三态切换的主体；右侧给常驻收起键让出一格。 */
+    private val animator by lazy {
         ViewAnimator(context).apply {
-            background =
-                scope.decorDrawable(
-                    "candidate_background",
-                    "candidate_border_color",
-                    dp(theme.style.candidateBorder),
-                    dp(theme.style.candidateBorderRound),
-                )
             add(alwaysUi.root, lParams(matchParent, matchParent))
             add(candidateUi.root, lParams(matchParent, matchParent))
             add(tabUi.root, lParams(matchParent, matchParent))
@@ -265,6 +265,24 @@ class InputBarDelegate(override val di: DI) :
             evalAlwaysUiState()
             ClipboardHelper.addOnUpdateListener(onClipboardUpdateListener)
             syncToolbarOptionStates()
+        }
+    }
+
+    val view by lazy {
+        LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            background =
+                scope.decorDrawable(
+                    "candidate_background",
+                    "candidate_border_color",
+                    dp(theme.style.candidateBorder),
+                    dp(theme.style.candidateBorderRound),
+                )
+            add(animator, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f))
+            add(
+                pinnedHideButton,
+                LinearLayout.LayoutParams(dp(themedHeight), ViewGroup.LayoutParams.MATCH_PARENT),
+            )
         }
     }
 
@@ -286,6 +304,7 @@ class InputBarDelegate(override val di: DI) :
         // the compact candidate rows live inside candidateUi and re-bind via the delegate
         candidate.refreshColors()
         tabUi.refreshColors()
+        pinnedHideButton.refreshColors()
     }
 
     override fun onStartInput(info: EditorInfo) {
