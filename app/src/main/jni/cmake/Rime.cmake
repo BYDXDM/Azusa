@@ -152,6 +152,31 @@ endforeach()
 # librime-lua bundles its Lua dependency tree from librime-lua-deps.
 rime_link_plugin("librime-lua/thirdparty" "librime-lua-deps" "lua5.4/lua.h")
 
+# 本地补丁在 CMake 配置阶段幂等补打：librime 子模块设了 ignore = dirty，
+# 重新 clone / checkout 子模块会悄悄丢掉手工改动，而直接 gradlew assemble* 不走 make patch-apply。
+set(_librime_backspace_patch
+    "${CMAKE_CURRENT_SOURCE_DIR}/patches/librime-0001-express-editor-backspace.patch")
+execute_process(
+  COMMAND git apply --reverse --ignore-whitespace --check "${_librime_backspace_patch}"
+  WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/librime"
+  RESULT_VARIABLE _backspace_patch_already
+  OUTPUT_QUIET ERROR_QUIET)
+if(NOT _backspace_patch_already EQUAL 0)
+  execute_process(
+    COMMAND git apply --ignore-whitespace --whitespace=nowarn "${_librime_backspace_patch}"
+    WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/librime"
+    RESULT_VARIABLE _backspace_patch_rc
+    ERROR_VARIABLE _backspace_patch_err)
+  if(NOT _backspace_patch_rc EQUAL 0)
+    message(FATAL_ERROR "Failed to apply librime backspace patch: ${_backspace_patch_err}")
+  endif()
+  message(STATUS "librime: applied express-editor backspace patch")
+endif()
+unset(_librime_backspace_patch)
+unset(_backspace_patch_already)
+unset(_backspace_patch_rc)
+unset(_backspace_patch_err)
+
 # librime
 option(BUILD_TEST "Build librime tests" OFF)
 option(BUILD_STATIC "Build librime statically" ON)

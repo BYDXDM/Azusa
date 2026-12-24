@@ -54,6 +54,7 @@ style-apply: spotlessApply clang-format
 patch-apply:
 	-git apply --directory=$(jniDir)/librime-lua-deps patches/lua.patch
 	-git apply --directory=$(jniDir)/librime/deps/opencc patches/opencc-cstdint.patch
+	-git apply --ignore-whitespace --whitespace=nowarn --directory=$(jniDir)/librime app/src/main/jni/patches/librime-0001-express-editor-backspace.patch
 
 debug: patch-apply
 	$(GRADLEW) :app:assembleDebug

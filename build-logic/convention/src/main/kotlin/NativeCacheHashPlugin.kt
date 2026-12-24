@@ -42,6 +42,9 @@ class NativeCacheHashPlugin : Plugin<Project> {
                         fileTree("src/main/jni/librime_jni").forEach { source ->
                             appendLine(sha256(source))
                         }
+                        fileTree("src/main/jni/patches").forEach { patch ->
+                            appendLine(sha256(patch))
+                        }
                         appendLine(sha256(file("src/main/jni/CMakeLists.txt")))
                     }
                 val hash = sha256(magic)
