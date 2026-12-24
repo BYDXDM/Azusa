@@ -174,6 +174,10 @@ class CommonKeyboardActionListener(override val di: DI) : DIAware {
                 service.stopVoiceInput(allowHandsFree = false)
             }
 
+            override fun onTrackpadGestureStarted() {
+                lastSpaceTapAt = 0L
+            }
+
             /**
              * @param allowAutoPair `{xxx}` 文本序列展开出来的按键要传 false：那是主题里
              *   写死的「模拟这个键」（如 `{braceleft}`），不能被成对补全改写成别的字符序列。

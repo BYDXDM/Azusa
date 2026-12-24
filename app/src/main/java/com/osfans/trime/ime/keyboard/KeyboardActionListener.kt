@@ -63,4 +63,7 @@ interface KeyboardActionListener {
 
     /** 长按语音结束（松手或取消）：必须直接停止收音，不进入免提。 */
     fun onVoiceHoldEnd() = Unit
+
+    /** 进入空格触控板：重置双空格计时，避免紧接着的下一次点空格被误判成双击补句号。 */
+    fun onTrackpadGestureStarted() = Unit
 }

@@ -195,6 +195,7 @@ class KeyView(
         }
 
         onSlideCursorArmed = { x, y ->
+            keyboardActionListener.onTrackpadGestureStarted()
             trackpadStepper.reset(x, y)
             setPressedState(false)
             dismissPopupPreview()
@@ -273,6 +274,7 @@ class KeyView(
             setPressedState(false)
             dismissPopupPreview()
             keyboardView.setTrackpadMode(false)
+            if (keyboard.firstPressedKeyIndex == id) keyboard.firstPressedKeyIndex = -1
         }
     }
 

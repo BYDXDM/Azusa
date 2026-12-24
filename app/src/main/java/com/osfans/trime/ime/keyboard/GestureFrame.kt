@@ -203,8 +203,11 @@ open class GestureFrame(context: Context) : FrameLayout(context) {
                     holdVoiceActive = false
                     when (holdVoiceGesture.onUp()) {
                         HoldVoiceAction.STOP_VOICE -> onHoldVoiceEnd?.invoke()
+
                         HoldVoiceAction.CLICK -> dispatchBehavior(KeyBehavior.CLICK, false)
-                        else -> Unit
+
+                        // 滑走取消：走 onCancel 让 KeyView 清掉按下高亮与弹窗预览
+                        else -> onCancel?.invoke()
                     }
                     return true
                 }
