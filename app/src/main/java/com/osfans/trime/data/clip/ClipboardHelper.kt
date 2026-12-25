@@ -198,6 +198,7 @@ object ClipboardHelper :
         if (timestamp == lastClipTimestamp && hash == lastClipHash) return
         lastClipTimestamp = timestamp
         lastClipHash = hash
+        suggestionLimiter.resetDismissal()
         ingest(clip)
     }
 
@@ -245,6 +246,15 @@ object ClipboardHelper :
     fun onKeyboardHidden() {
         keyboardVisible = false
     }
+
+    /** 用户点击建议条粘贴或手动关闭：标记该条剪贴已处理，避免后续回调或下次弹键盘又弹出来。 */
+    fun dismissSuggestion(text: String?) {
+        suggestionLimiter.dismiss(text)
+    }
+
+    /** 查询该条剪贴是否已被用户处理（供排队中的 UI 协程在真正置位前二次核对）。 */
+    fun isSuggestionDismissed(text: String?): Boolean =
+        suggestionLimiter.isDismissed(text)
 
     private fun ingest(clip: ClipData) {
         launch {

@@ -13,7 +13,7 @@
 #
 ---
 name: mydomain
-version: "1.0.2"
+version: "1.1.0"
 sort: by_weight
 # ★ use_preset_vocabulary 必须为 false。
 #   本词库的定位是「精选垂直领域词」（535 条），不需要 essay.txt 兜底；
@@ -228,7 +228,7 @@ BA	ba	60000
 白子	bai zi	2850
 星野	xing ye	2850
 日奈	ri nai	2800
-优香	you xiang	2800
+优香	you xiang	3300
 花凛	hua lin	2750
 泉奈	quan nai	2750
 小春	xiao chun	2750
@@ -410,6 +410,571 @@ config.yaml	clash	800
 那么	na me	85
 
 # ============================================================
+
+# === BEGIN BA 全学生名录（tools/update_ba_dict.py 自动生成，请勿手改） ===
+# 权重刻度沿用上方 BA 段（官中全名 2950/2800，官中短名 2720/2520，补充别名 2200~2700）。
+# 单字短名（如「绿」「时」「忧」）一律不收录，避免污染单字拼音输入。
+# 已在块外手工存在的 (词, 编码) 组合会被自动跳过，保留原权重。
+
+# ---- 官中全名 ----
+一之濑明日奈	yi zhi lai ming ri nai	2950
+下仓惠	xia cang hui	2950
+下江小春	xia jiang xiao chun	2950
+不破莲华	bu po lian hua	2950
+中务桐乃	zhong wu tong nai	2950
+丰见琴里	feng jian qin li	2950
+丹花伊吹	dan hua yi chui	2950
+久田泉奈	jiu tian quan nai	2950
+乙花堇	yi hua jin	2950
+京极皋月	jing ji gao yue	2950
+仲正一花	zhong zheng yi hua	2950
+伊原木好美	yi yuan mu hao mei	2950
+伊草春香	yi cao chun xiang	2950
+伊落玛丽	yi luo ma li	2950
+佐城巴	zuo cheng ba	2950
+佐天泪子	zuo tian lei zi	2950
+元宫千明	yuan gong qian ming	2950
+冰室濑名	bing shi lai ming	2950
+初音未来	chu yin wei lai	2950
+剑先鹤城	jian xian he cheng	2950
+勇美枫	yong mei feng	2950
+勘解由小路紫	kan jie you xiao lu zi	2950
+十六夜野宫	shi liu ye ye gong	2950
+千鸟满	qian niao man	2950
+古关忧	gu guan you	2950
+各务千寻	ge wu qian xun	2950
+合欢垣吹雪	he huan yuan chui xue	2950
+和乐千世	he le qian shi	2950
+和泉元艾米	he quan yuan ai mi	2950
+圆堂志美子	yuan tang zhi mei zi	2950
+圣园未花	sheng yuan wei hua	2950
+夜樱绮罗罗	ye ying qi luo luo	2950
+大野月咏	da ye yue yong	2950
+天童爱丽丝	tian tong ai li si	2950
+天见和香	tian jian he xiang	2950
+天雨亚子	tian yu ya zi	2950
+奥空绫音	ao kong ling yin	2950
+姬木芽瑠	ji mu ya liu	2950
+宇泽玲纱	yu ze ling sha	2950
+守月铃美	shou yue ling mei	2950
+安守实梨	an shou shi li	2950
+室笠茜	shi li qian	2950
+小涂真纪	xiao tu zhen ji	2950
+小钩晴	xiao gou qing	2950
+小鸟游星野	xiao niao you xing ye	2950
+尾刃康娜	wei ren kang na	2950
+御坂美琴	yu ban mei qin	2950
+戒野美咲	jie ye mei xiao	2950
+才羽桃	cai yu tao	2950
+才羽绿	cai yu lv	2950
+早濑优香	zao lai you xiang	2950
+明星日鞠	ming xing ri ju	2950
+春原心奈	chun yuan xin nai	2950
+春原瞬	chun yuan shun	2950
+春日椿	chun ri chun	2950
+月雪宫子	yue xue gong zi	2950
+朝比奈菲娜	zhao bi nai fei na	2950
+朝颜花江	zhao yan hua jiang	2950
+朱城瑠海	zhu cheng liu hai	2950
+杏山和纱	xing shan he sha	2950
+枣伊吕波	zao yi lv bo	2950
+柚鸟夏	you niao xia	2950
+栗村爱理	li cun ai li	2950
+桐生桔梗	tong sheng jie geng	2950
+桐藤渚	tong teng zhu	2950
+桑上果穗	sang shang guo sui	2950
+槌永日和	chui yong ri he	2950
+歌住樱子	ge zhu ying zi	2950
+水羽三森	shui yu san sen	2950
+池仓真里奈	chi cang zhen li nai	2950
+河和静子	he he jing zi	2950
+浅黄睦月	qian huang mu yue	2950
+浦和花子	pu he hua zi	2950
+火宫千夏	huo gong qian xia	2950
+爱清风香	ai qing feng xiang	2950
+牛牧朱莉	niu mu zhu li	2950
+狐坂若藻	hu ban ruo zao	2950
+狮子堂泉	shi zi tang quan	2950
+猫冢响	mao zhong xiang	2950
+生盐诺亚	sheng yan nuo ya	2950
+白洲梓	bai zhou zi	2950
+白石歌原	bai shi ge yuan	2950
+百合园圣娅	bai he yuan sheng ya	2950
+砂狼白子	sha lang bai zi	2950
+秋泉红叶	qiu quan hong ye	2950
+秤亚津子	cheng ya jin zi	2950
+空井咲	kong jing xiao	2950
+空崎日奈	kong qi ri nai	2950
+美甘妮露	mei gan ni lu	2950
+羽川莲见	yu chuan lian jian	2950
+羽沼真琴	yu zhao zhen qin	2950
+花冈柚子	hua gang you zi	2950
+苍森美祢	cang sen mei mi	2950
+若叶日向	ruo ye ri xiang	2950
+药子纱绫	yao zi sha ling	2950
+角楯花凛	jiao dun hua lin	2950
+调月莉音	diao yue li yin	2950
+赤司纯子	chi si chun zi	2950
+近卫南	jin wei nan	2950
+连河切里诺	lian he qie li nuo	2950
+里浜海香	li bang hai xiang	2950
+银镜伊织	yin jing yi zhi	2950
+锭前纱织	ding qian sha zhi	2950
+间宵时雨	jian xiao shi yu	2950
+阿慈谷日富美	a ci gu ri fu mei	2950
+陆八魔爱露	lu ba mo ai lu	2950
+霞泽美游	xia ze mei you	2950
+静山真白	jing shan zhen bai	2950
+音濑小玉	yin lai xiao yu	2950
+风仓萌绘	feng cang meng hui	2950
+飞鸟马时	fei niao ma shi	2950
+食蜂操祈	shi feng cao qi	2950
+鬼怒川霞	gui nu chuan xia	2950
+鬼方佳代子	gui fang jia dai zi	2950
+鳄渊明里	e yuan ming li	2950
+鹫见芹娜	jiu jian qin na	2950
+鹿山丽情	lu shan li qing	2950
+黑崎小雪	hei qi xiao xue	2950
+黑见芹香	hei jian qin xiang	2950
+黑馆晴奈	hei guan qing nai	2950
+龙华妃咲	long hua fei xiao	2950
+朝比奈菲娜	chao bi nai fei na	2890
+朝颜花江	chao yan hua jiang	2890
+角楯花凛	jiao shun hua lin	2890
+调月莉音	tiao yue li yin	2890
+三善贵音	san shan gui yin	2800
+二木艾莉娜	er mu ai li na	2800
+云林院乌拉拉	yun lin yuan wu la la	2800
+云类鹫真奈美	yun lei jiu zhen nai mei	2800
+仁木安娜	ren mu an na	2800
+内海青叶	nei hai qing ye	2800
+古畑拉娜	gu tian la na	2800
+吉野妮可	ji ye ni ke	2800
+天地尼娅	tian di ni ya	2800
+天神山御伽	tian shen shan yu ga	2800
+御稜名草	yu leng ming cao	2800
+志真木乃香	zhi zhen mu nai xiang	2800
+旗见绘梨香	qi jian hui li xiang	2800
+板垣庚	ban yuan geng	2800
+柯伊	ke yi	2800
+梯昴	ti mao	2800
+椎名䌷	zhui ming chou	2800
+樱井美代	ying jing mei dai	2800
+橘光	ju guang	2800
+橘望	ju wang	2800
+河驹风兰舞	he ju feng lan wu	2800
+渊上琴音	yuan shang qin yin	2800
+渡海心	du hai xin	2800
+白尾绘里	bai wei hui li	2800
+真壁麻美	zhen bi ma mei	2800
+肥田郁美	fei tian yu mei	2800
+若狭冬	ruo xia dong	2800
+荒槙八云	huang dian ba yun	2800
+薄叶律	bao ye lv	2800
+衣斐丽奈	yi fei li nai	2800
+野正丽	ye zheng li	2800
+雪玲	xue ling	2800
+高仓胡桃	gao cang hu tao	2800
+天神山御伽	tian shen shan yu jia	2740
+天神山御伽	tian shen shan yu qie	2740
+御稜名草	yu ling ming cao	2740
+
+# ---- 官中短名 ----
+一花	yi hua	2720
+三森	san sen	2720
+丽情	li qing	2720
+亚津子	ya jin zi	2720
+伊吹	yi chui	2720
+佳代子	jia dai zi	2720
+切里诺	qie li nuo	2720
+千世	qian shi	2720
+千夏	qian xia	2720
+千寻	qian xun	2720
+千明	qian ming	2720
+吹雪	chui xue	2720
+和纱	he sha	2720
+和香	he xiang	2720
+好美	hao mei	2720
+妃咲	fei xiao	2720
+妮露	ni lu	2720
+实梨	shi li	2720
+小玉	xiao yu	2720
+小雪	xiao xue	2720
+康娜	kang na	2720
+心奈	xin nai	2720
+志美子	zhi mei zi	2720
+操祈	cao qi	2720
+日向	ri xiang	2720
+日和	ri he	2720
+日富美	ri fu mei	2720
+日鞠	ri ju	2720
+时雨	shi yu	2720
+明日奈	ming ri nai	2720
+明里	ming li	2720
+春香	chun xiang	2720
+晴奈	qing nai	2720
+月咏	yue yong	2720
+未花	wei hua	2720
+朱莉	zhu li	2720
+果穗	guo sui	2720
+柚子	you zi	2720
+桐乃	tong nai	2720
+桔梗	jie geng	2720
+樱子	ying zi	2720
+歌原	ge yuan	2720
+泪子	lei zi	2720
+海香	hai xiang	2720
+濑名	lai ming	2720
+爱理	ai li	2720
+爱露	ai lu	2720
+玛丽	ma li	2720
+玲纱	ling sha	2720
+琴里	qin li	2720
+瑠海	liu hai	2720
+皋月	gao yue	2720
+真琴	zhen qin	2720
+真白	zhen bai	2720
+真纪	zhen ji	2720
+真里奈	zhen li nai	2720
+睦月	mu yue	2720
+红叶	hong ye	2720
+纯子	chun zi	2720
+纱织	sha zhi	2720
+纱绫	sha ling	2720
+绫音	ling yin	2720
+绮罗罗	qi luo luo	2720
+美咲	mei xiao	2720
+美琴	mei qin	2720
+美祢	mei mi	2720
+艾米	ai mi	2720
+花子	hua zi	2720
+花江	hua jiang	2720
+芹娜	qin na	2720
+芹香	qin xiang	2720
+芽瑠	ya liu	2720
+若藻	ruo zao	2720
+莉音	li yin	2720
+莲华	lian hua	2720
+莲见	lian jian	2720
+菲娜	fei na	2720
+萌绘	meng hui	2720
+诺亚	nuo ya	2720
+野宫	ye gong	2720
+铃美	ling mei	2720
+静子	jing zi	2720
+风香	feng xiang	2720
+鹤城	he cheng	2720
+丽奈	li nai	2520
+乌拉拉	wu la la	2520
+八云	ba yun	2520
+兰舞	lan wu	2520
+名草	ming cao	2520
+妮可	ni ke	2520
+安娜	an na	2520
+尼娅	ni ya	2520
+御伽	yu ga	2520
+拉娜	la na	2520
+木乃香	mu nai xiang	2520
+琴音	qin yin	2520
+真奈美	zhen nai mei	2520
+绘梨香	hui li xiang	2520
+绘里	hui li	2520
+美代	mei dai	2520
+胡桃	hu tao	2520
+艾莉娜	ai li na	2520
+贵音	gui yin	2520
+青叶	qing ye	2520
+御伽	yu jia	2460
+御伽	yu qie	2460
+
+# ---- 繁中/旧译补充别名 ----
+一之瀬明日奈	yi zhi lai ming ri nai	2300
+久田伊树菜	jiu tian yi shu cai	2300
+京极皐月	jing ji gao yue	2300
+伊原木喜美	yi yuan mu xi mei	2300
+伊草遥香	yi cao yao xiang	2300
+佐城智惠	zuo cheng zhi hui	2300
+元宫千秋	yuan gong qian qiu	2300
+円堂志美子	yuan tang zhi mei zi	2300
+剑先弦生	jian xian xian sheng	2300
+十六夜野乃美	shi liu ye ye nai mei	2300
+千鸟三千留	qian niao san qian liu	2300
+古関忧	gu guan you	2300
+吉野仁子	ji ye ren zi	2300
+和乐知世	he le zhi shi	2300
+和泉元英美	he quan yuan ying mei	2300
+圣园弥香	sheng yuan mi xiang	2300
+大野月夜	da ye yue ye	2300
+天地仁耶	tian di ren ye	2300
+姬木爱瑠	ji mu ai liu	2300
+宇沢澪纱	yu ze ling sha	2300
+安守实里	an shou shi li	2300
+室笠朱音	shi li zhu yin	2300
+尾刃环奈	wei ren huan nai	2300
+御棱名草	yu leng ming cao	2300
+才羽桃井	cai yu tao jing	2300
+旗见绘里香	qi jian hui li xiang	2300
+早瀬优香	zao lai you xiang	2300
+明星阳葵	ming xing yang kui	2300
+春原心菜	chun yuan xin cai	2300
+春原旬	chun yuan xun	2300
+月雪都子	yue xue dou zi	2300
+朝颜花绘	zhao yan hua hui	2300
+朱城瑠美	zhu cheng liu mei	2300
+杏山千纱	xing shan qian sha	2300
+板垣鹿江	ban yuan lu jiang	2300
+栗村爱莉	li cun ai li	2300
+桑上佳穗	sang shang jia sui	2300
+橘希望	ju xi wang	2300
+氷室瀬奈	bing shi lai nai	2300
+池仓玛丽娜	chi cang ma li na	2300
+河驹风良舞	he ju feng liang wu	2300
+浅黄无月	qian huang wu yue	2300
+爱清风华	ai qing feng hua	2300
+牛牧茱莉	niu mu zhu li	2300
+生塩乃爱	sheng yan nai ai	2300
+白尾绘梨	bai wei hui li	2300
+白石咏叶	bai shi yong ye	2300
+百合园圣亚	bai he yuan sheng ya	2300
+秤敦子	cheng dun zi	2300
+空井咲希	kong jing xiao xi	2300
+空崎阳奈	kong qi yang nai	2300
+美甘宁瑠	mei gan ning liu	2300
+羽川莲实	yu chuan lian shi	2300
+荒槇八云	huang dian ba yun	2300
+药子沙耶	yao zi sha ye	2300
+衣斐玲奈	yi fei ling nai	2300
+调月莉央	diao yue li yang	2300
+豊见亚都梨	li jian ya dou li	2300
+赤司淳子	chi si chun zi	2300
+近卫美奈	jin wei mei nai	2300
+连河洁莉诺	lian he jie li nuo	2300
+里浜海花	li bang hai hua	2300
+野正莉	ye zheng li	2300
+锭前沙织	ding qian sha zhi	2300
+阿慈谷日步美	a ci gu ri bu mei	2300
+陆八魔亚瑠	lu ba mo ya liu	2300
+霞沢美优	xia ze mei you	2300
+静山麻白	jing shan ma bai	2300
+音瀬小玉	yin lai xiao yu	2300
+风仓萌	feng cang meng	2300
+飞鸟马季	fei niao ma ji	2300
+鬼怒川佳澄	gui nu chuan jia cheng	2300
+鬼方佳世子	gui fang jia shi zi	2300
+鳄渕亚伽里	e yuan ya ga li	2300
+鹫见芹奈	jiu jian qin nai	2300
+鹿山令女	lu shan ling nv	2300
+黑见茜香	hei jian qian xiang	2300
+黑馆羽留奈	hei guan yu liu nai	2300
+龙华妃姬	long hua fei ji	2300
+三千留	san qian liu	2280
+乃爱	nai ai	2280
+亚伽里	ya ga li	2280
+亚瑠	ya liu	2280
+亚都梨	ya dou li	2280
+仁子	ren zi	2280
+仁耶	ren ye	2280
+令女	ling nv	2280
+伊树菜	yi shu cai	2280
+佳世子	jia shi zi	2280
+佳澄	jia cheng	2280
+佳穗	jia sui	2280
+千秋	qian qiu	2280
+千纱	qian sha	2280
+咏叶	yong ye	2280
+咲希	xiao xi	2280
+喜美	xi mei	2280
+圣亚	sheng ya	2280
+妃姬	fei ji	2280
+宁瑠	ning liu	2280
+实里	shi li	2280
+小旬	xiao xun	2280
+弥香	mi xiang	2280
+弦生	xian sheng	2280
+心菜	xin cai	2280
+敦子	dun zi	2280
+无月	wu yue	2280
+日步美	ri bu mei	2280
+智惠	zhi hui	2280
+月夜	yue ye	2280
+朱音	zhu yin	2280
+桃井	tao jing	2280
+沙织	sha zhi	2280
+沙耶	sha ye	2280
+洁莉诺	jie li nuo	2280
+海花	hai hua	2280
+淳子	chun zi	2280
+澪纱	ling sha	2280
+瀬奈	lai nai	2280
+爱瑠	ai liu	2280
+爱莉	ai li	2280
+玛丽娜	ma li na	2280
+环奈	huan nai	2280
+玲奈	ling nai	2280
+瑠美	liu mei	2280
+皐月	gao yue	2280
+知世	zhi shi	2280
+绘梨	hui li	2280
+绘里香	hui li xiang	2280
+美优	mei you	2280
+美奈	mei nai	2280
+羽留奈	yu liu nai	2280
+良舞	liang wu	2280
+花绘	hua hui	2280
+芹奈	qin nai	2280
+英美	ying mei	2280
+茜香	qian xiang	2280
+茱莉	zhu li	2280
+莉央	li yang	2280
+莲实	lian shi	2280
+遥香	yao xiang	2280
+都子	dou zi	2280
+野乃美	ye nai mei	2280
+阳奈	yang nai	2280
+阳葵	yang kui	2280
+风华	feng hua	2280
+鹿江	lu jiang	2280
+麻白	ma bai	2280
+朝颜花绘	chao yan hua hui	2240
+调月莉央	tiao yue li yang	2240
+
+# ---- 热门换装叫法 ----
+乐队和纱	yue dui he sha	2350
+乐队夏	yue dui xia	2350
+乐队好美	yue dui hao mei	2350
+乐队爱理	yue dui ai li	2350
+体操服优香	ti cao fu you xiang	2350
+体操服晴奈	ti cao fu qing nai	2350
+体操服玛丽	ti cao fu ma li	2350
+体操服莲见	ti cao fu lian jian	2350
+便服濑名	bian fu lai ming	2350
+便服纱绫	bian fu sha ling	2350
+偶像樱子	ou xiang ying zi	2350
+偶像玛丽	ou xiang ma li	2350
+偶像美祢	ou xiang mei mi	2350
+兔女郎妮露	tu nv lang ni lu	2350
+兔女郎时	tu nv lang shi	2350
+兔女郎明日奈	tu nv lang ming ri nai	2350
+兔女郎花凛	tu nv lang hua lin	2350
+兔女郎茜	tu nv lang qian	2350
+制服妮露	zhi fu ni lu	2350
+制服明日奈	zhi fu ming ri nai	2350
+制服花凛	zhi fu hua lin	2350
+制服茜	zhi fu qian	2350
+单车白子	dan che bai zi	2350
+圣诞花江	sheng dan hua jiang	2350
+圣诞芹娜	sheng dan qin na	2350
+女仆柚子	nv pu you zi	2350
+女仆桃	nv pu tao	2350
+女仆爱丽丝	nv pu ai li si	2350
+女仆绿	nv pu lv	2350
+导游椿	dao you chun	2350
+导游菲娜	dao you fei na	2350
+应援团响	ying yuan tuan xiang	2350
+应援团歌原	ying yuan tuan ge yuan	2350
+应援团琴里	ying yuan tuan qin li	2350
+恐怖白子	kong bu bai zi	2350
+打工堇	da gong jin	2350
+打工朱莉	da gong zhu li	2350
+新年佳代子	xin nian jia dai zi	2350
+新年明里	xin nian ming li	2350
+新年春香	xin nian chun xiang	2350
+新年晴奈	xin nian qing nai	2350
+新年泉	xin nian quan	2350
+新年爱露	xin nian ai lu	2350
+新年睦月	xin nian mu yue	2350
+新年纯子	xin nian chun zi	2350
+新年芹香	xin nian qin xiang	2350
+新年风香	xin nian feng xiang	2350
+旗袍巴	qi pao ba	2350
+旗袍真里奈	qi pao zhen li nai	2350
+武装日鞠	wu zhuang ri ju	2350
+武装时	wu zhuang shi	2350
+武装星野	wu zhuang xing ye	2350
+武装柚子	wu zhuang you zi	2350
+武装爱丽丝	wu zhuang ai li si	2350
+武装艾米	wu zhuang ai mi	2350
+武装莉音	wu zhuang li yin	2350
+泳装一花	yong zhuang yi hua	2350
+泳装三森	yong zhuang san sen	2350
+泳装亚津子	yong zhuang ya jin zi	2350
+泳装伊吕波	yong zhuang yi lv bo	2350
+泳装伊吹	yong zhuang yi chui	2350
+泳装伊织	yong zhuang yi zhi	2350
+泳装千世	yong zhuang qian shi	2350
+泳装千明	yong zhuang qian ming	2350
+泳装名草	yong zhuang ming cao	2350
+泳装吹雪	yong zhuang chui xue	2350
+泳装咲	yong zhuang xiao	2350
+泳装圣娅	yong zhuang sheng ya	2350
+泳装妃咲	yong zhuang fei xiao	2350
+泳装宫子	yong zhuang gong zi	2350
+泳装小春	yong zhuang xiao chun	2350
+泳装康娜	yong zhuang kang na	2350
+泳装忧	yong zhuang you	2350
+泳装日向	yong zhuang ri xiang	2350
+泳装日和	yong zhuang ri he	2350
+泳装日奈	yong zhuang ri nai	2350
+泳装日富美	yong zhuang ri fu mei	2350
+泳装星野	yong zhuang xing ye	2350
+泳装未花	yong zhuang wei hua	2350
+泳装桐乃	yong zhuang tong nai	2350
+泳装桔梗	yong zhuang jie geng	2350
+泳装梓	yong zhuang zi	2350
+泳装泉	yong zhuang quan	2350
+泳装泉奈	yong zhuang quan nai	2350
+泳装渚	yong zhuang zhu	2350
+泳装白子	yong zhuang bai zi	2350
+泳装皋月	yong zhuang gao yue	2350
+泳装真琴	yong zhuang zhen qin	2350
+泳装真白	yong zhuang zhen bai	2350
+泳装瞬	yong zhuang shun	2350
+泳装紫	yong zhuang zi	2350
+泳装纱织	yong zhuang sha zhi	2350
+泳装绫音	yong zhuang ling yin	2350
+泳装美咲	yong zhuang mei xiao	2350
+泳装美游	yong zhuang mei you	2350
+泳装艾米	yong zhuang ai mi	2350
+泳装花子	yong zhuang hua zi	2350
+泳装芹香	yong zhuang qin xiang	2350
+泳装若藻	yong zhuang ruo zao	2350
+泳装莲华	yong zhuang lian hua	2350
+泳装莲见	yong zhuang lian jian	2350
+泳装萌绘	yong zhuang meng hui	2350
+泳装野宫	yong zhuang ye gong	2350
+泳装雪玲	yong zhuang xue ling	2350
+泳装霞	yong zhuang xia	2350
+泳装静子	yong zhuang jing zi	2350
+泳装鹤城	yong zhuang he cheng	2350
+温泉切里诺	wen quan qie li nuo	2350
+温泉千夏	wen quan qian xia	2350
+温泉和香	wen quan he xiang	2350
+温泉时雨	wen quan shi yu	2350
+睡衣优香	shui yi you xiang	2350
+睡衣小雪	shui yi xiao xue	2350
+睡衣诺亚	shui yi nuo ya	2350
+礼服亚子	li fu ya zi	2350
+礼服佳代子	li fu jia dai zi	2350
+礼服日奈	li fu ri nai	2350
+礼服春香	li fu chun xiang	2350
+礼服月咏	li fu yue yong	2350
+礼服满	li fu man	2350
+礼服爱露	li fu ai lu	2350
+礼服睦月	li fu mu yue	2350
+礼服纱织	li fu sha zhi	2350
+露营小玉	lu ying xiao yu	2350
+露营晴	lu ying qing	2350
+露营真纪	lu ying zhen ji	2350
+魔法玲纱	mo fa ling sha	2350
+魔法铃美	mo fa ling mei	2350
+
+# ---- 常用补充叫法 ----
+天童柯伊	tian tong ke yi	2550
+春原雪玲	chun yuan xue ling	2550
+凯伊	kai yi	2400
+黑子	hei zi	2200
+# === END BA 全学生名录 ===
+
 #  五、联想搭配常用词（predict.txt 的候选目标，需在词库中存在）
 # ============================================================
 启动	qi dong	100
@@ -476,6 +1041,10 @@ config.yaml	clash	800
 记录	ji lu	95
 玄学	xuan xue	90
 保底	bao di	140
+# Altare：打 alt 或 altare 直接出候选
+Altare	alt	3200
+Altare	altare	3200
+
 work	work	1000
 Work	work	900
 buddy	buddy	1000

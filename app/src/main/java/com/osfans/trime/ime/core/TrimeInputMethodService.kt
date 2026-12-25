@@ -796,6 +796,10 @@ open class TrimeInputMethodService : LifecycleInputMethodService() {
     /**
      * 发送不带 FLAG_SOFT_KEYBOARD、且 deviceId != -1 的 Enter，用于 Muse 只认硬件键盘回车发送的输入框。
      */
+    /**
+     * 发送不带 FLAG_SOFT_KEYBOARD、且 deviceId != -1 的 Enter，用于 Muse 只认硬件键盘回车发送的输入框。
+     * （与 571957a 真机实测通过实现保持逐字节一致：设备 id 默认 0、只排除 VIRTUAL_KEYBOARD。）
+     */
     private fun sendHardwareStyleEnter(ic: InputConnection): Boolean {
         var deviceId = 0
         for (id in InputDevice.getDeviceIds()) {
@@ -874,8 +878,9 @@ open class TrimeInputMethodService : LifecycleInputMethodService() {
     }
 
     /**
-     * https://github.com/fcitx5-android/fcitx5-android/blob/fe3a618c8fd18842305d2f8ec2880fcc67ec1679/app/src/main/java/org/fcitx/fcitx5/android/input/FcitxInputMethodService.kt#L523-#L547
+     * https://github.com/fcitx5-android/fcitx5-android/blob/fe3a618c8fd18842305d2f8ec2880fcc67ec1679/app/src/main/java/org/fcitx/fcitx5-android/input/FcitxInputMethodService.kt#L523-#L547
      */
+    
     override fun onConfigurationChanged(newConfig: Configuration) {
         // 用 discardComposition 而不是 clearComposition：后者只清 Rime 内部组合段，
         // predictor 会在旋转后把「联想伪组合段」重建出来；前者才是彻底丢弃，且它

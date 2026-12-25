@@ -74,6 +74,30 @@ class ClipboardSuggestionLimiterTest :
             limiter.allow("") shouldBe false
         }
 
+        "用户点粘贴或关闭后，同一条内容在同会话和后续会话都不再放行" {
+            val limiter = ClipboardSuggestionLimiter()
+            limiter.beginSession()
+            limiter.allow("要粘贴的长文本") shouldBe true
+            limiter.dismiss("要粘贴的长文本")
+            limiter.allow("要粘贴的长文本") shouldBe false
+            limiter.beginSession()
+            limiter.allow("要粘贴的长文本") shouldBe false
+            limiter.isDismissed("要粘贴的长文本") shouldBe true
+        }
+
+        "关闭后换成新内容自动解除关闭标记；显式 resetDismissal 允许再次复制同一内容时弹出" {
+            val limiter = ClipboardSuggestionLimiter()
+            limiter.beginSession()
+            limiter.allow("A") shouldBe true
+            limiter.dismiss("A")
+            limiter.allow("B") shouldBe true
+            limiter.isDismissed("A") shouldBe false
+
+            limiter.dismiss("B")
+            limiter.resetDismissal()
+            limiter.allow("B") shouldBe true
+        }
+
         "可自定义上限" {
             val limiter = ClipboardSuggestionLimiter(limit = 3)
             repeat(3) {

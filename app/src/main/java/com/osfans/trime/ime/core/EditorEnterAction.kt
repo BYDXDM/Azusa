@@ -97,6 +97,7 @@ internal object EditorEnterAction {
      * Muse 的 Compose 输入框声明 UNSPECIFIED + NO_ENTER_ACTION：performEditorAction(SEND) 空返回 true，
      * 普通软键盘回车（带 FLAG_SOFT_KEYBOARD、deviceId = -1）又被它的 onPreviewKeyEvent 判为换行。
      * 其硬件回车分支只认 flags 不含 FLAG_SOFT_KEYBOARD 且 deviceId != -1 的 Enter。
+     * （isSendAttempt 为 false 或开启「回车换行」时不走此分支，避免 Muse 非发送输入态被劫持。）
      */
     fun shouldSendHardwareEnter(
         packageName: String?,

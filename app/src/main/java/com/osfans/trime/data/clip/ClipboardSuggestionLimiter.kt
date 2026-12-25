@@ -22,18 +22,38 @@ internal class ClipboardSuggestionLimiter(private val limit: Int = SUGGESTION_SH
     private var sessionSeq = 0L
     private var countedSession = -1L
     private var sessionAllowed = false
+    private var dismissedContent: String? = null
 
     /** 每次键盘弹出（onStartInputView）调用一次，开启新计数会话。 */
     fun beginSession() {
         sessionSeq++
     }
 
+    /** 用户点击粘贴或点 X 关闭建议条：同一条内容后续不再弹（直到复制了新内容或产生新的剪贴事件）。 */
+    fun dismiss(text: String?) {
+        val normalized = text.orEmpty()
+        dismissedContent = normalized
+        if (normalized == content) {
+            sessionAllowed = false
+        }
+    }
+
+    fun isDismissed(text: String?): Boolean = dismissedContent != null && text.orEmpty() == dismissedContent
+
+    /** 系统剪贴板发生了一次真实的新复制（已通过时间戳+内容去重）时解除关闭标记。 */
+    fun resetDismissal() {
+        dismissedContent = null
+        countedSession = -1L
+    }
+
     fun allow(text: String?): Boolean {
         val normalized = text.orEmpty()
+        if (isDismissed(normalized)) return false
         if (normalized != content) {
             content = normalized
             shownCount = 0
             countedSession = -1L
+            dismissedContent = null
         }
         // 同一会话里已经判过这条内容：直接沿用判定结果，不重复加 shownCount。
         if (countedSession == sessionSeq) return sessionAllowed

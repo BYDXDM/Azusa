@@ -91,11 +91,20 @@ class EditorEnterActionTest :
             EditorEnterAction.shouldFallbackToEnter(true, null, "") shouldBe false
         }
 
-        "Muse 的发送尝试走硬件风格 Enter，其他 App 或非发送动作不受影响" {
+        "Muse 的发送尝试走硬件风格 Enter，其他 App 或非发送动作或开启换行不受影响" {
             EditorEnterAction.shouldSendHardwareEnter("com.facebook.aura", true) shouldBe true
             EditorEnterAction.shouldSendHardwareEnter("com.facebook.aura", false) shouldBe false
             EditorEnterAction.shouldSendHardwareEnter("com.tencent.mobileqq", true) shouldBe false
             EditorEnterAction.shouldSendHardwareEnter(null, true) shouldBe false
+            // returnAsEnter=true 时 resolve 产出的 isSendAttempt=false，不会误入硬件 Enter
+            val enterSpec = EditorEnterAction.resolve(
+                InputType.TYPE_CLASS_TEXT,
+                EditorInfo.IME_ACTION_UNSPECIFIED,
+                0,
+                null,
+                returnAsEnter = true,
+            )
+            enterSpec.isSendAttempt shouldBe false
         }
 
         "旧版全局 raw Enter 偏好只在未迁移过时清一次" {

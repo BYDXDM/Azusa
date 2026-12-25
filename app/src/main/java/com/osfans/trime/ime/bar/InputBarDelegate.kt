@@ -89,12 +89,14 @@ class InputBarDelegate(override val di: DI) :
 
     private var isClipboardFresh: Boolean = false
     private var isInlineSuggestionPresent: Boolean = false
+    private var currentSuggestionRawText: String? = null
 
     @Keep
     private val onClipboardUpdateListener = ClipboardHelper.OnClipboardUpdateListener {
         if (!clipboardSuggestion) return@OnClipboardUpdateListener
         service.lifecycleScope.launch {
-            if (it.text.isEmpty()) {
+            // 协程排队期间用户可能已点粘贴或关闭，置位前再核对一次
+            if (it.text.isEmpty() || ClipboardHelper.isSuggestionDismissed(it.text)) {
                 isClipboardFresh = false
             } else {
                 // 敏感内容（上游策略）优先打码；否则长文本截断后必须带省略号：
@@ -106,6 +108,7 @@ class InputBarDelegate(override val di: DI) :
                 } else {
                     it.text
                 }
+                currentSuggestionRawText = it.text
                 isClipboardFresh = true
                 launchClipboardTimeoutJob()
             }
@@ -173,7 +176,7 @@ class InputBarDelegate(override val di: DI) :
                     // 会拿到上一条内容（粘出旧的长文本）。读不到才退回 lastEntity。
                     val content = ClipboardHelper.currentClipText() ?: ClipboardHelper.lastEntity?.text
                     content?.let { service.commitText(it) }
-                    dismissClipboardSuggestion()
+                    dismissClipboardSuggestion(markHandled = true, text = content)
                 }
                 setOnLongClickListener {
                     ClipboardHelper.lastEntity?.let {
@@ -183,12 +186,18 @@ class InputBarDelegate(override val di: DI) :
                 }
             }
             clipboardUi.dismiss.setOnClickListener {
-                dismissClipboardSuggestion()
+                dismissClipboardSuggestion(markHandled = true, text = currentSuggestionRawText)
             }
         }
     }
 
-    private fun dismissClipboardSuggestion() {
+    private fun dismissClipboardSuggestion(
+        markHandled: Boolean = false,
+        text: String? = null,
+    ) {
+        if (markHandled) {
+            ClipboardHelper.dismissSuggestion(text ?: currentSuggestionRawText)
+        }
         clipboardTimeoutJob?.cancel()
         clipboardTimeoutJob = null
         isClipboardFresh = false

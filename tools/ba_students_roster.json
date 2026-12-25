@@ -1,0 +1,1472 @@
+{
+  "source": "SchaleDB live https://schaledb.com/data/{cn,tw,en}/students.json + 最新日服官/社中名核对（2026-12-25）",
+  "count": 154,
+  "students": [
+    {
+      "full": "一之濑明日奈",
+      "short": "明日奈",
+      "tw_full": "一之瀬明日奈",
+      "tw_short": "明日奈",
+      "released_cn": true,
+      "costumes": [
+        "邦妮",
+        "制服"
+      ]
+    },
+    {
+      "full": "下仓惠",
+      "short": "惠",
+      "tw_full": "下仓惠",
+      "tw_short": "惠",
+      "released_cn": true,
+      "costumes": []
+    },
+    {
+      "full": "下江小春",
+      "short": "小春",
+      "tw_full": "下江小春",
+      "tw_short": "小春",
+      "released_cn": true,
+      "costumes": [
+        "泳装"
+      ]
+    },
+    {
+      "full": "不破莲华",
+      "short": "莲华",
+      "tw_full": "不破莲华",
+      "tw_short": "莲华",
+      "released_cn": true,
+      "costumes": [
+        "泳装"
+      ]
+    },
+    {
+      "full": "中务桐乃",
+      "short": "桐乃",
+      "tw_full": "中务桐乃",
+      "tw_short": "桐乃",
+      "released_cn": true,
+      "costumes": [
+        "泳装"
+      ]
+    },
+    {
+      "full": "丰见琴里",
+      "short": "琴里",
+      "tw_full": "豊见亚都梨",
+      "tw_short": "亚都梨",
+      "released_cn": true,
+      "costumes": [
+        "应援团"
+      ]
+    },
+    {
+      "full": "丹花伊吹",
+      "short": "伊吹",
+      "tw_full": "丹花伊吹",
+      "tw_short": "伊吹",
+      "released_cn": true,
+      "costumes": [
+        "泳装"
+      ]
+    },
+    {
+      "full": "久田泉奈",
+      "short": "泉奈",
+      "tw_full": "久田伊树菜",
+      "tw_short": "伊树菜",
+      "released_cn": true,
+      "costumes": [
+        "泳装"
+      ]
+    },
+    {
+      "full": "乙花堇",
+      "short": "堇",
+      "tw_full": "乙花堇",
+      "tw_short": "堇",
+      "released_cn": true,
+      "costumes": [
+        "打工"
+      ]
+    },
+    {
+      "full": "京极皋月",
+      "short": "皋月",
+      "tw_full": "京极皐月",
+      "tw_short": "皐月",
+      "released_cn": true,
+      "costumes": [
+        "泳装"
+      ]
+    },
+    {
+      "full": "仲正一花",
+      "short": "一花",
+      "tw_full": "仲正一花",
+      "tw_short": "一花",
+      "released_cn": true,
+      "costumes": [
+        "泳装"
+      ]
+    },
+    {
+      "full": "伊原木好美",
+      "short": "好美",
+      "tw_full": "伊原木喜美",
+      "tw_short": "喜美",
+      "released_cn": true,
+      "costumes": [
+        "乐队"
+      ]
+    },
+    {
+      "full": "伊草春香",
+      "short": "春香",
+      "tw_full": "伊草遥香",
+      "tw_short": "遥香",
+      "released_cn": true,
+      "costumes": [
+        "新年",
+        "礼服"
+      ]
+    },
+    {
+      "full": "伊落玛丽",
+      "short": "玛丽",
+      "tw_full": "伊落玛丽",
+      "tw_short": "玛丽",
+      "released_cn": true,
+      "costumes": [
+        "体操服",
+        "偶像"
+      ]
+    },
+    {
+      "full": "佐城巴",
+      "short": "巴",
+      "tw_full": "佐城智惠",
+      "tw_short": "智惠",
+      "released_cn": true,
+      "costumes": [
+        "旗袍"
+      ]
+    },
+    {
+      "full": "佐天泪子",
+      "short": "泪子",
+      "tw_full": "佐天泪子",
+      "tw_short": "泪子",
+      "released_cn": true,
+      "costumes": []
+    },
+    {
+      "full": "元宫千明",
+      "short": "千明",
+      "tw_full": "元宫千秋",
+      "tw_short": "千秋",
+      "released_cn": true,
+      "costumes": [
+        "泳装"
+      ]
+    },
+    {
+      "full": "冰室濑名",
+      "short": "濑名",
+      "tw_full": "氷室瀬奈",
+      "tw_short": "瀬奈",
+      "released_cn": true,
+      "costumes": [
+        "便服"
+      ]
+    },
+    {
+      "full": "初音未来",
+      "short": "未来",
+      "tw_full": "初音未来",
+      "tw_short": "未来",
+      "released_cn": true,
+      "costumes": []
+    },
+    {
+      "full": "剑先鹤城",
+      "short": "鹤城",
+      "tw_full": "剑先弦生",
+      "tw_short": "弦生",
+      "released_cn": true,
+      "costumes": [
+        "泳装"
+      ]
+    },
+    {
+      "full": "勇美枫",
+      "short": "枫",
+      "tw_full": "勇美枫",
+      "tw_short": "枫",
+      "released_cn": true,
+      "costumes": []
+    },
+    {
+      "full": "勘解由小路紫",
+      "short": "紫",
+      "tw_full": "勘解由小路紫",
+      "tw_short": "紫",
+      "released_cn": true,
+      "costumes": [
+        "泳装"
+      ]
+    },
+    {
+      "full": "十六夜野宫",
+      "short": "野宫",
+      "tw_full": "十六夜野乃美",
+      "tw_short": "野乃美",
+      "released_cn": true,
+      "costumes": [
+        "泳装"
+      ]
+    },
+    {
+      "full": "千鸟满",
+      "short": "满",
+      "tw_full": "千鸟三千留",
+      "tw_short": "三千留",
+      "released_cn": true,
+      "costumes": [
+        "礼服"
+      ]
+    },
+    {
+      "full": "古关忧",
+      "short": "忧",
+      "tw_full": "古関忧",
+      "tw_short": "忧",
+      "released_cn": true,
+      "costumes": [
+        "泳装"
+      ]
+    },
+    {
+      "full": "各务千寻",
+      "short": "千寻",
+      "tw_full": "各务千寻",
+      "tw_short": "千寻",
+      "released_cn": true,
+      "costumes": []
+    },
+    {
+      "full": "合欢垣吹雪",
+      "short": "吹雪",
+      "tw_full": "合欢垣吹雪",
+      "tw_short": "吹雪",
+      "released_cn": true,
+      "costumes": [
+        "泳装"
+      ]
+    },
+    {
+      "full": "和乐千世",
+      "short": "千世",
+      "tw_full": "和乐知世",
+      "tw_short": "知世",
+      "released_cn": true,
+      "costumes": [
+        "泳装"
+      ]
+    },
+    {
+      "full": "和泉元艾米",
+      "short": "艾米",
+      "tw_full": "和泉元英美",
+      "tw_short": "英美",
+      "released_cn": true,
+      "costumes": [
+        "泳装",
+        "武装"
+      ]
+    },
+    {
+      "full": "圆堂志美子",
+      "short": "志美子",
+      "tw_full": "円堂志美子",
+      "tw_short": "志美子",
+      "released_cn": true,
+      "costumes": []
+    },
+    {
+      "full": "圣园未花",
+      "short": "未花",
+      "tw_full": "圣园弥香",
+      "tw_short": "弥香",
+      "released_cn": true,
+      "costumes": [
+        "泳装"
+      ]
+    },
+    {
+      "full": "夜樱绮罗罗",
+      "short": "绮罗罗",
+      "tw_full": "夜樱绮罗罗",
+      "tw_short": "绮罗罗",
+      "released_cn": true,
+      "costumes": []
+    },
+    {
+      "full": "大野月咏",
+      "short": "月咏",
+      "tw_full": "大野月夜",
+      "tw_short": "月夜",
+      "released_cn": true,
+      "costumes": [
+        "礼服"
+      ]
+    },
+    {
+      "full": "天童爱丽丝",
+      "short": "爱丽丝",
+      "tw_full": "天童爱丽丝",
+      "tw_short": "爱丽丝",
+      "released_cn": true,
+      "costumes": [
+        "女仆",
+        "武装"
+      ]
+    },
+    {
+      "full": "天见和香",
+      "short": "和香",
+      "tw_full": "天见和香",
+      "tw_short": "和香",
+      "released_cn": true,
+      "costumes": [
+        "温泉"
+      ]
+    },
+    {
+      "full": "天雨亚子",
+      "short": "亚子",
+      "tw_full": "天雨亚子",
+      "tw_short": "亚子",
+      "released_cn": true,
+      "costumes": [
+        "礼服"
+      ]
+    },
+    {
+      "full": "奥空绫音",
+      "short": "绫音",
+      "tw_full": "奥空绫音",
+      "tw_short": "绫音",
+      "released_cn": true,
+      "costumes": [
+        "泳装"
+      ]
+    },
+    {
+      "full": "姬木芽瑠",
+      "short": "芽瑠",
+      "tw_full": "姬木爱瑠",
+      "tw_short": "爱瑠",
+      "released_cn": true,
+      "costumes": []
+    },
+    {
+      "full": "宇泽玲纱",
+      "short": "玲纱",
+      "tw_full": "宇沢澪纱",
+      "tw_short": "澪纱",
+      "released_cn": true,
+      "costumes": [
+        "魔法"
+      ]
+    },
+    {
+      "full": "守月铃美",
+      "short": "铃美",
+      "tw_full": "守月铃美",
+      "tw_short": "铃美",
+      "released_cn": true,
+      "costumes": [
+        "魔法"
+      ]
+    },
+    {
+      "full": "安守实梨",
+      "short": "实梨",
+      "tw_full": "安守实里",
+      "tw_short": "实里",
+      "released_cn": true,
+      "costumes": []
+    },
+    {
+      "full": "室笠茜",
+      "short": "茜",
+      "tw_full": "室笠朱音",
+      "tw_short": "朱音",
+      "released_cn": true,
+      "costumes": [
+        "邦妮",
+        "制服"
+      ]
+    },
+    {
+      "full": "小涂真纪",
+      "short": "真纪",
+      "tw_full": "小涂真纪",
+      "tw_short": "真纪",
+      "released_cn": true,
+      "costumes": [
+        "露营"
+      ]
+    },
+    {
+      "full": "小钩晴",
+      "short": "晴",
+      "tw_full": "小钩晴",
+      "tw_short": "晴",
+      "released_cn": true,
+      "costumes": [
+        "露营"
+      ]
+    },
+    {
+      "full": "小鸟游星野",
+      "short": "星野",
+      "tw_full": "小鸟游星野",
+      "tw_short": "星野",
+      "released_cn": true,
+      "costumes": [
+        "泳装",
+        "武装"
+      ]
+    },
+    {
+      "full": "尾刃康娜",
+      "short": "康娜",
+      "tw_full": "尾刃环奈",
+      "tw_short": "环奈",
+      "released_cn": true,
+      "costumes": [
+        "泳装"
+      ]
+    },
+    {
+      "full": "御坂美琴",
+      "short": "美琴",
+      "tw_full": "御坂美琴",
+      "tw_short": "美琴",
+      "released_cn": true,
+      "costumes": []
+    },
+    {
+      "full": "戒野美咲",
+      "short": "美咲",
+      "tw_full": "戒野美咲",
+      "tw_short": "美咲",
+      "released_cn": true,
+      "costumes": [
+        "泳装"
+      ]
+    },
+    {
+      "full": "才羽桃",
+      "short": "桃",
+      "tw_full": "才羽桃井",
+      "tw_short": "桃井",
+      "released_cn": true,
+      "costumes": [
+        "女仆"
+      ]
+    },
+    {
+      "full": "才羽绿",
+      "short": "绿",
+      "tw_full": "才羽绿",
+      "tw_short": "绿",
+      "released_cn": true,
+      "costumes": [
+        "女仆"
+      ]
+    },
+    {
+      "full": "早濑优香",
+      "short": "优香",
+      "tw_full": "早瀬优香",
+      "tw_short": "优香",
+      "released_cn": true,
+      "costumes": [
+        "体操服",
+        "睡衣"
+      ]
+    },
+    {
+      "full": "明星日鞠",
+      "short": "日鞠",
+      "tw_full": "明星阳葵",
+      "tw_short": "阳葵",
+      "released_cn": true,
+      "costumes": [
+        "武装"
+      ]
+    },
+    {
+      "full": "春原心奈",
+      "short": "心奈",
+      "tw_full": "春原心菜",
+      "tw_short": "心菜",
+      "released_cn": true,
+      "costumes": []
+    },
+    {
+      "full": "春原瞬",
+      "short": "瞬",
+      "tw_full": "春原旬",
+      "tw_short": "旬",
+      "released_cn": true,
+      "costumes": [
+        "小",
+        "泳装"
+      ]
+    },
+    {
+      "full": "春日椿",
+      "short": "椿",
+      "tw_full": "春日椿",
+      "tw_short": "椿",
+      "released_cn": true,
+      "costumes": [
+        "导游"
+      ]
+    },
+    {
+      "full": "月雪宫子",
+      "short": "宫子",
+      "tw_full": "月雪都子",
+      "tw_short": "都子",
+      "released_cn": true,
+      "costumes": [
+        "泳装"
+      ]
+    },
+    {
+      "full": "朝比奈菲娜",
+      "short": "菲娜",
+      "tw_full": "朝比奈菲娜",
+      "tw_short": "菲娜",
+      "released_cn": true,
+      "costumes": [
+        "导游"
+      ]
+    },
+    {
+      "full": "朝颜花江",
+      "short": "花江",
+      "tw_full": "朝颜花绘",
+      "tw_short": "花绘",
+      "released_cn": true,
+      "costumes": [
+        "圣诞"
+      ]
+    },
+    {
+      "full": "朱城瑠海",
+      "short": "瑠海",
+      "tw_full": "朱城瑠美",
+      "tw_short": "瑠美",
+      "released_cn": true,
+      "costumes": []
+    },
+    {
+      "full": "杏山和纱",
+      "short": "和纱",
+      "tw_full": "杏山千纱",
+      "tw_short": "千纱",
+      "released_cn": true,
+      "costumes": [
+        "乐队"
+      ]
+    },
+    {
+      "full": "枣伊吕波",
+      "short": "伊吕波",
+      "tw_full": "枣伊吕波",
+      "tw_short": "伊吕波",
+      "released_cn": true,
+      "costumes": [
+        "泳装"
+      ]
+    },
+    {
+      "full": "柚鸟夏",
+      "short": "夏",
+      "tw_full": "柚鸟夏",
+      "tw_short": "夏",
+      "released_cn": true,
+      "costumes": [
+        "乐队"
+      ]
+    },
+    {
+      "full": "栗村爱理",
+      "short": "爱理",
+      "tw_full": "栗村爱莉",
+      "tw_short": "爱莉",
+      "released_cn": true,
+      "costumes": [
+        "乐队"
+      ]
+    },
+    {
+      "full": "桐生桔梗",
+      "short": "桔梗",
+      "tw_full": "桐生桔梗",
+      "tw_short": "桔梗",
+      "released_cn": true,
+      "costumes": [
+        "泳装"
+      ]
+    },
+    {
+      "full": "桐藤渚",
+      "short": "渚",
+      "tw_full": "桐藤渚",
+      "tw_short": "渚",
+      "released_cn": true,
+      "costumes": [
+        "泳装"
+      ]
+    },
+    {
+      "full": "桑上果穗",
+      "short": "果穗",
+      "tw_full": "桑上佳穗",
+      "tw_short": "佳穗",
+      "released_cn": true,
+      "costumes": []
+    },
+    {
+      "full": "槌永日和",
+      "short": "日和",
+      "tw_full": "槌永日和",
+      "tw_short": "日和",
+      "released_cn": true,
+      "costumes": [
+        "泳装"
+      ]
+    },
+    {
+      "full": "歌住樱子",
+      "short": "樱子",
+      "tw_full": "歌住樱子",
+      "tw_short": "樱子",
+      "released_cn": true,
+      "costumes": [
+        "偶像"
+      ]
+    },
+    {
+      "full": "水羽三森",
+      "short": "三森",
+      "tw_full": "水羽三森",
+      "tw_short": "三森",
+      "released_cn": true,
+      "costumes": [
+        "泳装"
+      ]
+    },
+    {
+      "full": "池仓真里奈",
+      "short": "真里奈",
+      "tw_full": "池仓玛丽娜",
+      "tw_short": "玛丽娜",
+      "released_cn": true,
+      "costumes": [
+        "旗袍"
+      ]
+    },
+    {
+      "full": "河和静子",
+      "short": "静子",
+      "tw_full": "河和静子",
+      "tw_short": "静子",
+      "released_cn": true,
+      "costumes": [
+        "泳装"
+      ]
+    },
+    {
+      "full": "浅黄睦月",
+      "short": "睦月",
+      "tw_full": "浅黄无月",
+      "tw_short": "无月",
+      "released_cn": true,
+      "costumes": [
+        "新年",
+        "礼服"
+      ]
+    },
+    {
+      "full": "浦和花子",
+      "short": "花子",
+      "tw_full": "浦和花子",
+      "tw_short": "花子",
+      "released_cn": true,
+      "costumes": [
+        "泳装"
+      ]
+    },
+    {
+      "full": "火宫千夏",
+      "short": "千夏",
+      "tw_full": "火宫千夏",
+      "tw_short": "千夏",
+      "released_cn": true,
+      "costumes": [
+        "温泉"
+      ]
+    },
+    {
+      "full": "爱清风香",
+      "short": "风香",
+      "tw_full": "爱清风华",
+      "tw_short": "风华",
+      "released_cn": true,
+      "costumes": [
+        "新年"
+      ]
+    },
+    {
+      "full": "牛牧朱莉",
+      "short": "朱莉",
+      "tw_full": "牛牧茱莉",
+      "tw_short": "茱莉",
+      "released_cn": true,
+      "costumes": [
+        "打工"
+      ]
+    },
+    {
+      "full": "狐坂若藻",
+      "short": "若藻",
+      "tw_full": "狐坂若藻",
+      "tw_short": "若藻",
+      "released_cn": true,
+      "costumes": [
+        "泳装"
+      ]
+    },
+    {
+      "full": "狮子堂泉",
+      "short": "泉",
+      "tw_full": "狮子堂泉",
+      "tw_short": "泉",
+      "released_cn": true,
+      "costumes": [
+        "泳装",
+        "正月"
+      ]
+    },
+    {
+      "full": "猫冢响",
+      "short": "响",
+      "tw_full": "猫冢响",
+      "tw_short": "响",
+      "released_cn": true,
+      "costumes": [
+        "应援团"
+      ]
+    },
+    {
+      "full": "生盐诺亚",
+      "short": "诺亚",
+      "tw_full": "生塩乃爱",
+      "tw_short": "乃爱",
+      "released_cn": true,
+      "costumes": [
+        "睡衣"
+      ]
+    },
+    {
+      "full": "白洲梓",
+      "short": "梓",
+      "tw_full": "白洲梓",
+      "tw_short": "梓",
+      "released_cn": true,
+      "costumes": [
+        "泳装"
+      ]
+    },
+    {
+      "full": "白石歌原",
+      "short": "歌原",
+      "tw_full": "白石咏叶",
+      "tw_short": "咏叶",
+      "released_cn": true,
+      "costumes": [
+        "应援团"
+      ]
+    },
+    {
+      "full": "百合园圣娅",
+      "short": "圣娅",
+      "tw_full": "百合园圣亚",
+      "tw_short": "圣亚",
+      "released_cn": true,
+      "costumes": [
+        "泳装"
+      ]
+    },
+    {
+      "full": "砂狼白子",
+      "short": "白子",
+      "tw_full": "砂狼白子",
+      "tw_short": "白子",
+      "released_cn": true,
+      "costumes": [
+        "骑行",
+        "泳装",
+        "恐怖"
+      ]
+    },
+    {
+      "full": "秋泉红叶",
+      "short": "红叶",
+      "tw_full": "秋泉红叶",
+      "tw_short": "红叶",
+      "released_cn": true,
+      "costumes": []
+    },
+    {
+      "full": "秤亚津子",
+      "short": "亚津子",
+      "tw_full": "秤敦子",
+      "tw_short": "敦子",
+      "released_cn": true,
+      "costumes": [
+        "泳装"
+      ]
+    },
+    {
+      "full": "空井咲",
+      "short": "咲",
+      "tw_full": "空井咲希",
+      "tw_short": "咲希",
+      "released_cn": true,
+      "costumes": [
+        "泳装"
+      ]
+    },
+    {
+      "full": "空崎日奈",
+      "short": "日奈",
+      "tw_full": "空崎阳奈",
+      "tw_short": "阳奈",
+      "released_cn": true,
+      "costumes": [
+        "泳装",
+        "礼服"
+      ]
+    },
+    {
+      "full": "美甘妮露",
+      "short": "妮露",
+      "tw_full": "美甘宁瑠",
+      "tw_short": "宁瑠",
+      "released_cn": true,
+      "costumes": [
+        "邦妮",
+        "制服"
+      ]
+    },
+    {
+      "full": "羽川莲见",
+      "short": "莲见",
+      "tw_full": "羽川莲实",
+      "tw_short": "莲实",
+      "released_cn": true,
+      "costumes": [
+        "体操服",
+        "泳装"
+      ]
+    },
+    {
+      "full": "羽沼真琴",
+      "short": "真琴",
+      "tw_full": "羽沼真琴",
+      "tw_short": "真琴",
+      "released_cn": true,
+      "costumes": [
+        "泳装"
+      ]
+    },
+    {
+      "full": "花冈柚子",
+      "short": "柚子",
+      "tw_full": "花冈柚子",
+      "tw_short": "柚子",
+      "released_cn": true,
+      "costumes": [
+        "女仆",
+        "武装"
+      ]
+    },
+    {
+      "full": "苍森美祢",
+      "short": "美祢",
+      "tw_full": "苍森美祢",
+      "tw_short": "美祢",
+      "released_cn": true,
+      "costumes": [
+        "偶像"
+      ]
+    },
+    {
+      "full": "若叶日向",
+      "short": "日向",
+      "tw_full": "若叶日向",
+      "tw_short": "日向",
+      "released_cn": true,
+      "costumes": [
+        "泳装"
+      ]
+    },
+    {
+      "full": "药子纱绫",
+      "short": "纱绫",
+      "tw_full": "药子沙耶",
+      "tw_short": "沙耶",
+      "released_cn": true,
+      "costumes": [
+        "便服"
+      ]
+    },
+    {
+      "full": "角楯花凛",
+      "short": "花凛",
+      "tw_full": "角楯花凛",
+      "tw_short": "花凛",
+      "released_cn": true,
+      "costumes": [
+        "邦妮",
+        "制服"
+      ]
+    },
+    {
+      "full": "调月莉音",
+      "short": "莉音",
+      "tw_full": "调月莉央",
+      "tw_short": "莉央",
+      "released_cn": true,
+      "costumes": [
+        "武装"
+      ]
+    },
+    {
+      "full": "赤司纯子",
+      "short": "纯子",
+      "tw_full": "赤司淳子",
+      "tw_short": "淳子",
+      "released_cn": true,
+      "costumes": [
+        "新年"
+      ]
+    },
+    {
+      "full": "近卫南",
+      "short": "南",
+      "tw_full": "近卫美奈",
+      "tw_short": "美奈",
+      "released_cn": true,
+      "costumes": []
+    },
+    {
+      "full": "连河切里诺",
+      "short": "切里诺",
+      "tw_full": "连河洁莉诺",
+      "tw_short": "洁莉诺",
+      "released_cn": true,
+      "costumes": [
+        "温泉"
+      ]
+    },
+    {
+      "full": "里浜海香",
+      "short": "海香",
+      "tw_full": "里浜海花",
+      "tw_short": "海花",
+      "released_cn": true,
+      "costumes": []
+    },
+    {
+      "full": "银镜伊织",
+      "short": "伊织",
+      "tw_full": "银镜伊织",
+      "tw_short": "伊织",
+      "released_cn": true,
+      "costumes": [
+        "泳装"
+      ]
+    },
+    {
+      "full": "锭前纱织",
+      "short": "纱织",
+      "tw_full": "锭前沙织",
+      "tw_short": "沙织",
+      "released_cn": true,
+      "costumes": [
+        "泳装",
+        "礼服"
+      ]
+    },
+    {
+      "full": "间宵时雨",
+      "short": "时雨",
+      "tw_full": "间宵时雨",
+      "tw_short": "时雨",
+      "released_cn": true,
+      "costumes": [
+        "温泉"
+      ]
+    },
+    {
+      "full": "阿慈谷日富美",
+      "short": "日富美",
+      "tw_full": "阿慈谷日步美",
+      "tw_short": "日步美",
+      "released_cn": true,
+      "costumes": [
+        "泳装"
+      ]
+    },
+    {
+      "full": "陆八魔爱露",
+      "short": "爱露",
+      "tw_full": "陆八魔亚瑠",
+      "tw_short": "亚瑠",
+      "released_cn": true,
+      "costumes": [
+        "新年",
+        "礼服"
+      ]
+    },
+    {
+      "full": "霞泽美游",
+      "short": "美游",
+      "tw_full": "霞沢美优",
+      "tw_short": "美优",
+      "released_cn": true,
+      "costumes": [
+        "泳装"
+      ]
+    },
+    {
+      "full": "静山真白",
+      "short": "真白",
+      "tw_full": "静山麻白",
+      "tw_short": "麻白",
+      "released_cn": true,
+      "costumes": [
+        "泳装"
+      ]
+    },
+    {
+      "full": "音濑小玉",
+      "short": "小玉",
+      "tw_full": "音瀬小玉",
+      "tw_short": "小玉",
+      "released_cn": true,
+      "costumes": [
+        "露营"
+      ]
+    },
+    {
+      "full": "风仓萌绘",
+      "short": "萌绘",
+      "tw_full": "风仓萌",
+      "tw_short": "萌",
+      "released_cn": true,
+      "costumes": [
+        "泳装"
+      ]
+    },
+    {
+      "full": "飞鸟马时",
+      "short": "时",
+      "tw_full": "飞鸟马季",
+      "tw_short": "季",
+      "released_cn": true,
+      "costumes": [
+        "邦妮",
+        "武装"
+      ]
+    },
+    {
+      "full": "食蜂操祈",
+      "short": "操祈",
+      "tw_full": "食蜂操祈",
+      "tw_short": "操祈",
+      "released_cn": true,
+      "costumes": []
+    },
+    {
+      "full": "鬼怒川霞",
+      "short": "霞",
+      "tw_full": "鬼怒川佳澄",
+      "tw_short": "佳澄",
+      "released_cn": true,
+      "costumes": [
+        "泳装"
+      ]
+    },
+    {
+      "full": "鬼方佳代子",
+      "short": "佳代子",
+      "tw_full": "鬼方佳世子",
+      "tw_short": "佳世子",
+      "released_cn": true,
+      "costumes": [
+        "新年",
+        "礼服"
+      ]
+    },
+    {
+      "full": "鳄渊明里",
+      "short": "明里",
+      "tw_full": "鳄渕亚伽里",
+      "tw_short": "亚伽里",
+      "released_cn": true,
+      "costumes": [
+        "新年"
+      ]
+    },
+    {
+      "full": "鹫见芹娜",
+      "short": "芹娜",
+      "tw_full": "鹫见芹奈",
+      "tw_short": "芹奈",
+      "released_cn": true,
+      "costumes": [
+        "圣诞"
+      ]
+    },
+    {
+      "full": "鹿山丽情",
+      "short": "丽情",
+      "tw_full": "鹿山令女",
+      "tw_short": "令女",
+      "released_cn": true,
+      "costumes": []
+    },
+    {
+      "full": "黑崎小雪",
+      "short": "小雪",
+      "tw_full": "黑崎小雪",
+      "tw_short": "小雪",
+      "released_cn": true,
+      "costumes": [
+        "睡衣"
+      ]
+    },
+    {
+      "full": "黑见芹香",
+      "short": "芹香",
+      "tw_full": "黑见茜香",
+      "tw_short": "茜香",
+      "released_cn": true,
+      "costumes": [
+        "新年",
+        "泳装"
+      ]
+    },
+    {
+      "full": "黑馆晴奈",
+      "short": "晴奈",
+      "tw_full": "黑馆羽留奈",
+      "tw_short": "羽留奈",
+      "released_cn": true,
+      "costumes": [
+        "新年",
+        "体操服"
+      ]
+    },
+    {
+      "full": "龙华妃咲",
+      "short": "妃咲",
+      "tw_full": "龙华妃姬",
+      "tw_short": "妃姬",
+      "released_cn": true,
+      "costumes": [
+        "泳装"
+      ]
+    },
+    {
+      "full": "三善贵音",
+      "short": "贵音",
+      "tw_full": "三善贵音",
+      "tw_short": "贵音",
+      "released_cn": false,
+      "costumes": []
+    },
+    {
+      "full": "二木艾莉娜",
+      "short": "艾莉娜",
+      "tw_full": "二木艾莉娜",
+      "tw_short": "艾莉娜",
+      "released_cn": false,
+      "costumes": []
+    },
+    {
+      "full": "云林院乌拉拉",
+      "short": "乌拉拉",
+      "tw_full": "云林院乌拉拉",
+      "tw_short": "乌拉拉",
+      "released_cn": false,
+      "costumes": []
+    },
+    {
+      "full": "云类鹫真奈美",
+      "short": "真奈美",
+      "tw_full": "云类鹫真奈美",
+      "tw_short": "真奈美",
+      "released_cn": false,
+      "costumes": []
+    },
+    {
+      "full": "仁木安娜",
+      "short": "安娜",
+      "tw_full": "仁木安娜",
+      "tw_short": "安娜",
+      "released_cn": false,
+      "costumes": []
+    },
+    {
+      "full": "内海青叶",
+      "short": "青叶",
+      "tw_full": "内海青叶",
+      "tw_short": "青叶",
+      "released_cn": false,
+      "costumes": []
+    },
+    {
+      "full": "古畑拉娜",
+      "short": "拉娜",
+      "tw_full": "古畑拉娜",
+      "tw_short": "拉娜",
+      "released_cn": false,
+      "costumes": []
+    },
+    {
+      "full": "吉野妮可",
+      "short": "妮可",
+      "tw_full": "吉野仁子",
+      "tw_short": "仁子",
+      "released_cn": false,
+      "costumes": []
+    },
+    {
+      "full": "天地尼娅",
+      "short": "尼娅",
+      "tw_full": "天地仁耶",
+      "tw_short": "仁耶",
+      "released_cn": false,
+      "costumes": []
+    },
+    {
+      "full": "天神山御伽",
+      "short": "御伽",
+      "tw_full": "天神山御伽",
+      "tw_short": "御伽",
+      "released_cn": false,
+      "costumes": []
+    },
+    {
+      "full": "御稜名草",
+      "short": "名草",
+      "tw_full": "御棱名草",
+      "tw_short": "名草",
+      "released_cn": false,
+      "costumes": [
+        "泳装"
+      ]
+    },
+    {
+      "full": "志真木乃香",
+      "short": "木乃香",
+      "tw_full": "志真木乃香",
+      "tw_short": "木乃香",
+      "released_cn": false,
+      "costumes": []
+    },
+    {
+      "full": "旗见绘梨香",
+      "short": "绘梨香",
+      "tw_full": "旗见绘里香",
+      "tw_short": "绘里香",
+      "released_cn": false,
+      "costumes": []
+    },
+    {
+      "full": "板垣庚",
+      "short": "庚",
+      "tw_full": "板垣鹿江",
+      "tw_short": "鹿江",
+      "released_cn": false,
+      "costumes": []
+    },
+    {
+      "full": "柯伊",
+      "short": "柯伊",
+      "tw_full": "",
+      "tw_short": "",
+      "released_cn": false,
+      "costumes": []
+    },
+    {
+      "full": "梯昴",
+      "short": "昴",
+      "tw_full": "梯昴",
+      "tw_short": "昴",
+      "released_cn": false,
+      "costumes": []
+    },
+    {
+      "full": "椎名䌷",
+      "short": "䌷",
+      "tw_full": "椎名䌷",
+      "tw_short": "䌷",
+      "released_cn": false,
+      "costumes": []
+    },
+    {
+      "full": "樱井美代",
+      "short": "美代",
+      "tw_full": "樱井美代",
+      "tw_short": "美代",
+      "released_cn": false,
+      "costumes": []
+    },
+    {
+      "full": "橘光",
+      "short": "光",
+      "tw_full": "橘光",
+      "tw_short": "光",
+      "released_cn": false,
+      "costumes": []
+    },
+    {
+      "full": "橘望",
+      "short": "望",
+      "tw_full": "橘希望",
+      "tw_short": "希望",
+      "released_cn": false,
+      "costumes": []
+    },
+    {
+      "full": "河驹风兰舞",
+      "short": "兰舞",
+      "tw_full": "河驹风良舞",
+      "tw_short": "良舞",
+      "released_cn": false,
+      "costumes": []
+    },
+    {
+      "full": "渊上琴音",
+      "short": "琴音",
+      "tw_full": "渊上琴音",
+      "tw_short": "琴音",
+      "released_cn": false,
+      "costumes": []
+    },
+    {
+      "full": "渡海心",
+      "short": "心",
+      "tw_full": "渡海心",
+      "tw_short": "心",
+      "released_cn": false,
+      "costumes": []
+    },
+    {
+      "full": "白尾绘里",
+      "short": "绘里",
+      "tw_full": "白尾绘梨",
+      "tw_short": "绘梨",
+      "released_cn": false,
+      "costumes": []
+    },
+    {
+      "full": "真壁麻美",
+      "short": "",
+      "tw_full": "",
+      "tw_short": "",
+      "released_cn": false,
+      "costumes": []
+    },
+    {
+      "full": "肥田郁美",
+      "short": "",
+      "tw_full": "",
+      "tw_short": "",
+      "released_cn": false,
+      "costumes": []
+    },
+    {
+      "full": "若狭冬",
+      "short": "冬",
+      "tw_full": "若狭冬",
+      "tw_short": "冬",
+      "released_cn": false,
+      "costumes": []
+    },
+    {
+      "full": "荒槙八云",
+      "short": "八云",
+      "tw_full": "荒槇八云",
+      "tw_short": "八云",
+      "released_cn": false,
+      "costumes": []
+    },
+    {
+      "full": "薄叶律",
+      "short": "律",
+      "tw_full": "薄叶律",
+      "tw_short": "律",
+      "released_cn": false,
+      "costumes": []
+    },
+    {
+      "full": "衣斐丽奈",
+      "short": "丽奈",
+      "tw_full": "衣斐玲奈",
+      "tw_short": "玲奈",
+      "released_cn": false,
+      "costumes": []
+    },
+    {
+      "full": "野正丽",
+      "short": "丽",
+      "tw_full": "野正莉",
+      "tw_short": "莉",
+      "released_cn": false,
+      "costumes": []
+    },
+    {
+      "full": "雪玲",
+      "short": "雪玲",
+      "tw_full": "",
+      "tw_short": "小旬",
+      "released_cn": false,
+      "costumes": [
+        "泳装"
+      ]
+    },
+    {
+      "full": "高仓胡桃",
+      "short": "胡桃",
+      "tw_full": "高仓胡桃",
+      "tw_short": "胡桃",
+      "released_cn": false,
+      "costumes": []
+    }
+  ]
+}
