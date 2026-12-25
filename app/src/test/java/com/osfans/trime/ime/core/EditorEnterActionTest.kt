@@ -91,6 +91,13 @@ class EditorEnterActionTest :
             EditorEnterAction.shouldFallbackToEnter(true, null, "") shouldBe false
         }
 
+        "Muse 的发送尝试走硬件风格 Enter，其他 App 或非发送动作不受影响" {
+            EditorEnterAction.shouldSendHardwareEnter("com.facebook.aura", true) shouldBe true
+            EditorEnterAction.shouldSendHardwareEnter("com.facebook.aura", false) shouldBe false
+            EditorEnterAction.shouldSendHardwareEnter("com.tencent.mobileqq", true) shouldBe false
+            EditorEnterAction.shouldSendHardwareEnter(null, true) shouldBe false
+        }
+
         "旧版全局 raw Enter 偏好只在未迁移过时清一次" {
             EditorEnterAction.shouldClearLegacyReturnAsEnter(alreadyMigrated = false, stored = true) shouldBe true
             EditorEnterAction.shouldClearLegacyReturnAsEnter(alreadyMigrated = false, stored = false) shouldBe false

@@ -91,6 +91,18 @@ internal object EditorEnterAction {
         after: String?,
     ): Boolean = !handled || (before != null && before.isNotEmpty() && before == after)
 
+    private const val MUSE_PACKAGE_NAME = "com.facebook.aura"
+
+    /**
+     * Muse 的 Compose 输入框声明 UNSPECIFIED + NO_ENTER_ACTION：performEditorAction(SEND) 空返回 true，
+     * 普通软键盘回车（带 FLAG_SOFT_KEYBOARD、deviceId = -1）又被它的 onPreviewKeyEvent 判为换行。
+     * 其硬件回车分支只认 flags 不含 FLAG_SOFT_KEYBOARD 且 deviceId != -1 的 Enter。
+     */
+    fun shouldSendHardwareEnter(
+        packageName: String?,
+        isSendAttempt: Boolean,
+    ): Boolean = packageName == MUSE_PACKAGE_NAME && isSendAttempt
+
     /** 一次性清理旧版本为了 UU 远程而开过的全局 raw Enter 开关，避免升级后仍劫持正常 App。 */
     fun shouldClearLegacyReturnAsEnter(
         alreadyMigrated: Boolean,

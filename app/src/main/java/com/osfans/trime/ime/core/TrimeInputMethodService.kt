@@ -765,6 +765,36 @@ open class TrimeInputMethodService : LifecycleInputMethodService() {
         }
     }
 
+    /**
+     * 发送不带 FLAG_SOFT_KEYBOARD、且 deviceId != -1 的 Enter，用于 Muse 只认硬件键盘回车发送的输入框。
+     */
+    private fun sendHardwareStyleEnter(ic: InputConnection): Boolean {
+        var deviceId = 0
+        for (id in InputDevice.getDeviceIds()) {
+            if (id == KeyCharacterMap.VIRTUAL_KEYBOARD) continue
+            val device = InputDevice.getDevice(id) ?: continue
+            if (device.supportsSource(InputDevice.SOURCE_KEYBOARD)) {
+                deviceId = id
+                break
+            }
+        }
+        val downTime = SystemClock.uptimeMillis()
+        val down =
+            KeyEvent(
+                downTime, downTime, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ENTER,
+                0, 0, deviceId, 28, 0, InputDevice.SOURCE_KEYBOARD,
+            )
+        val up =
+            KeyEvent(
+                downTime, SystemClock.uptimeMillis(), KeyEvent.ACTION_UP, KeyEvent.KEYCODE_ENTER,
+                0, 0, deviceId, 28, 0, InputDevice.SOURCE_KEYBOARD,
+            )
+        val downSent = ic.sendKeyEvent(down)
+        val upSent = ic.sendKeyEvent(up)
+        Timber.i("returnKey: hardware-style enter down=$downSent up=$upSent deviceId=$deviceId")
+        return downSent && upSent
+    }
+
     private fun handleReturnKey() {
         // 回车结束当前英文词：清掉英文联想的前缀与候选。
         val hadSuggestions = EnglishSuggestion.isActive
@@ -796,6 +826,12 @@ open class TrimeInputMethodService : LifecycleInputMethodService() {
         val ic = currentInputConnection
         if (ic == null) {
             sendDownUpKeyEvents(KeyEvent.KEYCODE_ENTER)
+            return
+        }
+        if (EditorEnterAction.shouldSendHardwareEnter(info.packageName, spec.isSendAttempt)) {
+            if (!sendHardwareStyleEnter(ic)) {
+                sendDownUpKeyEvents(KeyEvent.KEYCODE_ENTER)
+            }
             return
         }
         if (spec.isSendAttempt) {
