@@ -301,3 +301,37 @@ $env:JAVA_HOME='C:\Program Files\Eclipse Adoptium\jdk-17.0.17.10-hotspot'
 
 结果：`BUILD SUCCESSFUL`；`app/build/test-results/testDebugUnitTest/*.xml` 合计 **TOTAL=502 FAIL=0 SKIP=0**（`[xml]` 读取加 `-Raw -Encoding UTF8`）。`app/src/main/assets/shared/luna_pinyin.dict.yaml` 被 `syncRimeSharedData` 重写后已 `git checkout --` 还原，`git status` 干净、无 `MERGE_HEAD`。
 
+
+---
+
+# 2026-12-25 同步上游记录（第四次记录 / upstream/develop -> 04fe9cff）
+
+- 合并现场：分支 `merge/upstream-20261225`（合并后 ff-only 合回 `develop`），合并基点 `93cd488f`（上次合并点，2026-12-05）。
+- 合并前本地 HEAD = `571957a`（已打备份分支 `backup/develop-pre-upstream-20261225`）；上游 `upstream/develop` = `04fe9cff`（28 个新提交）。
+- 合并前基线：`:app:testDebugUnitTest` = **585 tests / 0 fail / 0 skip**。
+- 冲突规模：14 个文本文件冲突 + 4 个 modify/delete workflow + 1 个 `librime` 子模块指针冲突。
+
+## F.1 无争议项
+
+- `.github/workflows/{commit-ci,nightly-ci,pull-request-ci,release-ci}.yml` — **维持本地删除**：fork 只用自己的 `build-fork.yml`。
+- `README.md` — **保留本地**盘点版（上游仅删 spdlog/fmt 两行第三方库说明，fork 的 README 描述的是本仓形态）。
+- `librime` 子模块指针 — **保持本地 `33e78140`（v1.17.0）**：本地 librime 子模块工作树打有 `librime-0001-express-editor-backspace.patch`（`editor.cc`），且挂载了 `librime-ai-predict` / `librime-predict` 插件目录；上游 `04fe9cf` 的 private mode 只通过 `setRimeOption("private_mode", ...)` 设置运行时选项，不要求 librime 1.19.0 的新 JNI 方法。上游升级 1.19.0 的 native 影响面可留待后续专门评估。
+
+## F.2 文本冲突取舍
+
+- `util/Regex.kt` — 取上游 `regexSet.fold(this) { ... }`（与本地 `var result` 循环语义等价，上游写法更简洁）。
+- `app/src/main/jni/CMakeLists.txt` — 保留本地自适应 spdlog / glog 块（按子模块 `deps/spdlog`、`deps/glog` 是否存在分支接入），兼容上游删除 spdlog 块的意图；`ENABLE_LOGGING` 名称不变。
+- `CommonKeyboardActionListener.kt` — 合入上游 `onAction(action, keyboard: Keyboard?)` 的 `sourceKeyboard`（`keyboard ?: KeyboardPage.currentKeyboard`），贯通 `handleAction(..., sourceKeyboard)` 与 `handleDefaultKeyAction(action, keyboard)`；保留本地 `allowAutoPair`、成对符号快输、`KEYCODE_DEL` 注释、语音按住说话回调、`onKeyboardPaging`、双击空格补句号。
+- `KeyboardView.kt` / `Keyboard.kt` — **保留本地 FrameLayout + 本地布局算法骨架**（本地 `scrollable` 面板行高不按视口压扁、`pinnedTop`/`pinnedHeight` 钉底页签、`applyScroll`/`applySlide` 手势、`symbolsPaging`、触控板键帽淡出、自适应衬底采样）。上游的 `keyContainer`（ConstraintLayout）与 `KeyboardLayout.compute` 几何结构未替换进 `KeyboardView`/`Keyboard`，但上游新增的纯函数 `KeyboardLayout.kt` 与其单测 `KeyboardLayoutTest.kt` 原样保留并通过。移植上游正交增量：`KeyboardView` 实现 `KeyViewHost`、`id = View.generateViewId()`；`Keyboard` 增加 `isShiftHooked` / `setShiftHooked` 并在 `resetShift` 复位；`allowedWidth` 改为 `internal`（供上游 `LiquidLayout` 使用）。
+- `KeyView.kt` — 构造参数类型采用上游 `KeyViewHost`（上游 `LiquidLayout` 直接复用 `KeyView`）；本地独有成员（`setTrackpadMode`、`adaptiveKeyContrast`、`contrastThumbnail`、宽高采样）经 `hostKeyboardView`（`as? KeyboardView`）安全回退。按键下标统一走 `key.index`（`keyIndex`），视图 id 不再当按键下标用。合并上游 `setShiftHooked`：修饰键按下先清 hook，保留本地 Shift 三态 `cycleShiftState()`；`onSlide` 保留本地 `isSlideDelete` 分支（空格光标移动已由本地触控板手势接管）。
+- `KeyboardPage.kt` — 保留本地 `if (recordAsciiMode)` 条件赋值 `lastAsciiMode`，追加 `activeKeyboard?.setShiftHooked(false)`；上游 `dispatchCapsState` / `onSelectionUpdate` 的 `isShiftHooked` 逻辑自动合入保留。
+- `Rime.kt` — 采纳上游 `InputContextRequest` / `withInputSession` / `activeSession` / `applyPrivateMode`（`PRIVATE_MODE = "private_mode"`）会话模型；保留本地 `refreshCandidates`、`readCandidatesAtomically`、预测插件伪组合段保护版 `commitComposition`（套进 `withInputSession(false)`）与 `discardComposition` / `discardCompositionInner`（内部 Escape `forwardToClient=false` + 清组合段）。
+- `TrimeInputMethodService.kt` — 合入 `EditorCapabilities` + `respectPrivateInput` 隐私模式、`activateSession(InputContextRequest(pkgName, privateMode))` 与 `virtualKeyCharacterMap`。虚拟键文本上屏合并本地 `AsciiKeyCommit` 与上游 `resolveVirtualKeyCommitText`：非 `TYPE_NULL` 输入框先走上游映射函数、回退本地 ASCII `commitText`；`TYPE_NULL`（终端类）两者都不上屏、保留真实按键事件。退格远程桌面兜底检测保留本地版本（复用 `metaState`）。保留本地 `discardComposition()` 先于 `activateSession` 的顺序及 `englishBuffer`/`EnglishSuggestion`/`EnglishCorrector` 重置逻辑。
+
+## F.3 连带修复与验收
+
+- 首轮编译 4 处合并拼接残留修复：`Rime.kt` 删 3 行重复函数头、`TrimeInputMethodService.kt` 删拼接残留的 `activateSession(pkgName)`、`CommonKeyboardActionListener` 的 `handleDefaultKeyAction` 内 `sourceKeyboard` 改回参数名 `keyboard`、`Keyboard.allowedWidth` 放开 `internal`。
+- 最终验收（环境同上次：`GRADLE_USER_HOME=D:\Android\gradle-home`、`JAVA_HOME=jdk-17.0.17.10-hotspot`、`-PbuildABI=arm64-v8a`）：
+  - `:app:testDebugUnitTest` — **602 tests / 0 failures / 0 errors / 0 skipped**（62 个测试类；含上游新增 `EditorCapabilitiesTest` 5 例、`VirtualKeyCommitTextTest` 8 例、`KeyboardLayoutTest` 4 例，比基线净增 17 例）。
+  - `:app:assembleDebug`（含 librime C++ 原生编译与打包）— **BUILD SUCCESSFUL**。
+  - 构建未留下 `assets/shared` 词库文件改写，`librime` 子模块指针未变，`git status` 干净。

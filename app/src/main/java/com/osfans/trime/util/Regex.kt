@@ -4,10 +4,6 @@
 
 package com.osfans.trime.util
 
-fun String.removeRegexSet(regexSet: Set<Regex>): String {
-    var result = this
-    regexSet.forEach { result = result.replace(it, String.EMPTY) }
-    return result
-}
+fun String.removeRegexSet(regexSet: Set<Regex>): String = regexSet.fold(this) { text, regex -> text.replace(regex, String.EMPTY) }
 
 fun String.matchesAny(regexSet: Set<Regex>): Boolean = regexSet.any { it.matches(this) }

@@ -23,7 +23,7 @@ set_target_properties(
 # general options
 option(BUILD_SHARED_LIBS "Build shared libraries" OFF)
 option(BUILD_TESTING "Build tests" OFF)
-option(ENABLE_LOGGING "Enable logging with spdlog library" ON)
+option(ENABLE_LOGGING "Enable the built-in logging facade" ON)
 
 include(Boost)
 

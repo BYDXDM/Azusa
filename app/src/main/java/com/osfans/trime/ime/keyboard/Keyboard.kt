@@ -22,7 +22,7 @@ import kotlin.math.pow
 class Keyboard(
     private val context: Context,
     private val theme: Theme,
-    private val allowedWidth: Int,
+    internal val allowedWidth: Int,
     selfConfig: TextKeyboard? = null,
     private val floating: Boolean = false,
     private val floatingScalePercent: Int = 100,
@@ -491,9 +491,18 @@ class Keyboard(
         return if (on) setModifier(keycode, keepOn) else setModifier(keycode, keyDown)
     }
 
+    /** 方向键触发光标移动时是否暂时保持 Shift 状态（用于 hook_shift_arrow） */
+    var isShiftHooked = false
+        private set
+
+    fun setShiftHooked(hooked: Boolean) {
+        isShiftHooked = hooked
+    }
+
     fun resetShift() {
         mShiftKey?.setOn(false)
         setModifier(KeyEvent.META_SHIFT_ON, false)
+        setShiftHooked(false)
     }
 
     fun refreshModifier(): Boolean {

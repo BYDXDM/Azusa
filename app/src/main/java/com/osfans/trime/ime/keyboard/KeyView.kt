@@ -37,7 +37,7 @@ class KeyView(
     private val theme: Theme,
     private val key: Key,
     private val keyboard: Keyboard,
-    private val keyboardView: KeyboardView,
+    private val keyboardView: KeyViewHost,
     private val keyboardActionListener: KeyboardActionListener,
 ) : GestureFrame(context) {
 
@@ -47,11 +47,19 @@ class KeyView(
     private val popup: PopupDelegate
         get() = keyboardView.popup
 
+    /** 触控板淡出与衬底采样只在主键盘视图上有，LiquidLayout 等其它宿主上为 null。 */
+    private val hostKeyboardView: KeyboardView?
+        get() = keyboardView as? KeyboardView
+
     private val deletedTextBuffer = ArrayDeque<String>()
 
     private val trackpadStepper by lazy {
         TrackpadStepper(stepPx = 10f * resources.displayMetrics.density, maxStepsPerEvent = 20)
     }
+
+    // The Android view id is only a view identifier; popup/combo bookkeeping
+    // needs the key's index within its keyboard, which is tracked separately.
+    private val keyIndex: Int get() = key.index
 
     private var keyPressed = false
     override fun isPressed(): Boolean = keyPressed
@@ -118,7 +126,7 @@ class KeyView(
         hasPopup = key.popup.isNotEmpty()
 
         onPress = {
-            if (keyboard.firstPressedKeyIndex == -1) keyboard.firstPressedKeyIndex = id
+            if (keyboard.firstPressedKeyIndex == -1) keyboard.firstPressedKeyIndex = keyIndex
             setPressedState(true)
             key.getCode(KeyBehavior.CLICK).let { keyboardActionListener.onPress(it) }
             holdActionConsumed =
@@ -138,10 +146,10 @@ class KeyView(
                 dismissPopupPreview()
             } else if (isFromLongPress) {
                 if (hasPopup) {
-                    val triggerAction = PopupAction.TriggerAction(id)
+                    val triggerAction = PopupAction.TriggerAction(keyIndex)
                     popup.listener.onPopupAction(triggerAction)
                     triggerAction.outAction?.let { action ->
-                        keyboardActionListener.onAction(theme.resolveAction(action))
+                        keyboardActionListener.onAction(theme.resolveAction(action), keyboard)
                         dismissPopupPreview()
                     }
                     setPressedState(false)
@@ -152,7 +160,7 @@ class KeyView(
                 when (behavior) {
                     KeyBehavior.CLICK -> {
                         val pressedIdx = keyboard.firstPressedKeyIndex
-                        val actionBehavior = if (pressedIdx != -1 && pressedIdx != id) KeyBehavior.COMBO else behavior
+                        val actionBehavior = if (pressedIdx != -1 && pressedIdx != keyIndex) KeyBehavior.COMBO else behavior
                         key.getAction(actionBehavior)?.let { processKeyAction(it, actionBehavior) }
                     }
 
@@ -186,7 +194,7 @@ class KeyView(
                 setPressedState(false)
                 dismissPopupPreview()
             }
-            if (keyboard.firstPressedKeyIndex == id) keyboard.firstPressedKeyIndex = -1
+            if (keyboard.firstPressedKeyIndex == keyIndex) keyboard.firstPressedKeyIndex = -1
         }
 
         onSwipe = { direction ->
@@ -199,7 +207,7 @@ class KeyView(
             trackpadStepper.reset(x, y)
             setPressedState(false)
             dismissPopupPreview()
-            keyboardView.setTrackpadMode(true)
+            hostKeyboardView?.setTrackpadMode(true)
         }
 
         onTrackpadMove = { x, y ->
@@ -208,9 +216,9 @@ class KeyView(
         }
 
         onTrackpadEnd = {
-            keyboardView.setTrackpadMode(false)
+            hostKeyboardView?.setTrackpadMode(false)
             setPressedState(false)
-            if (keyboard.firstPressedKeyIndex == id) keyboard.firstPressedKeyIndex = -1
+            if (keyboard.firstPressedKeyIndex == keyIndex) keyboard.firstPressedKeyIndex = -1
         }
 
         onHoldVoiceStart = {
@@ -221,7 +229,7 @@ class KeyView(
             keyboardActionListener.onVoiceHoldEnd()
             setPressedState(false)
             dismissPopupPreview()
-            if (keyboard.firstPressedKeyIndex == id) keyboard.firstPressedKeyIndex = -1
+            if (keyboard.firstPressedKeyIndex == keyIndex) keyboard.firstPressedKeyIndex = -1
         }
 
         onSlide = { delta, _, _ ->
@@ -260,7 +268,7 @@ class KeyView(
 
         onMove = { x, y, isLongPress ->
             if (isLongPress && hasPopup) {
-                popup.listener.onPopupAction(PopupAction.ChangeFocusAction(id, x, y))
+                popup.listener.onPopupAction(PopupAction.ChangeFocusAction(keyIndex, x, y))
             }
         }
 
@@ -273,8 +281,8 @@ class KeyView(
             deletedTextBuffer.clear()
             setPressedState(false)
             dismissPopupPreview()
-            keyboardView.setTrackpadMode(false)
-            if (keyboard.firstPressedKeyIndex == id) keyboard.firstPressedKeyIndex = -1
+            hostKeyboardView?.setTrackpadMode(false)
+            if (keyboard.firstPressedKeyIndex == keyIndex) keyboard.firstPressedKeyIndex = -1
         }
     }
 
@@ -320,6 +328,7 @@ class KeyView(
 
     private fun processKeyAction(action: KeyAction, behavior: KeyBehavior) {
         if (action.isModifierKey) {
+            keyboard.setShiftHooked(false)
             if (action.modifierKeyOnMask == KeyEvent.META_SHIFT_ON) {
                 // Shift 走三态循环：默认 → 单次大写 → 大写锁定 → 默认
                 keyboard.cycleShiftState()
@@ -333,7 +342,7 @@ class KeyView(
             return
         }
 
-        keyboardActionListener.onAction(action)
+        keyboardActionListener.onAction(action, keyboard)
 
         val hookArrow = if (keyboardView.hookShiftArrow) {
             when (action.code) {
@@ -345,7 +354,11 @@ class KeyView(
             false
         }
 
-        if (!hookArrow) {
+        if (hookArrow) {
+            // Keep Shift across the selection update caused by the arrow key.
+            keyboard.setShiftHooked(keyboard.isShifted)
+        } else {
+            keyboard.setShiftHooked(false)
             if (keyboard.refreshModifier()) {
                 keyboardView.invalidateAllKeys()
             }
@@ -357,7 +370,7 @@ class KeyView(
         if (popupKeys.isEmpty()) return
 
         popup.listener.onPopupAction(
-            PopupAction.ShowKeyboardAction(id, popupKeys, popupBounds()),
+            PopupAction.ShowKeyboardAction(keyIndex, popupKeys, popupBounds()),
         )
     }
 
@@ -369,7 +382,7 @@ class KeyView(
             } else {
                 String(Character.toChars(previewText.codePointAt(0)))
             }
-            popup.listener.onPopupAction(PopupAction.PreviewAction(id, context, popupBounds()))
+            popup.listener.onPopupAction(PopupAction.PreviewAction(keyIndex, context, popupBounds()))
         }
     }
 
@@ -385,7 +398,7 @@ class KeyView(
 
     private fun dismissPopupPreview() {
         popup.listener.onPopupAction(
-            PopupAction.DismissAction(id),
+            PopupAction.DismissAction(keyIndex),
         )
     }
 
@@ -464,8 +477,9 @@ class KeyView(
         val textArgb = key.getTextColor()
         val keyBackArgb = keyBackgroundArgb()
         val generation = ColorManager.colorGeneration
-        val viewW = keyboardView.width
-        val viewH = keyboardView.height
+        val host = hostKeyboardView ?: return 0
+        val viewW = host.width
+        val viewH = host.height
         val stale = !contrastSupportValid ||
             contrastSupportGeneration != generation ||
             contrastSupportViewW != viewW ||
@@ -490,11 +504,11 @@ class KeyView(
         viewW: Int,
         viewH: Int,
     ): Int {
-        val strength = keyboardView.adaptiveKeyContrast
+        val strength = hostKeyboardView?.adaptiveKeyContrast ?: 0f
         if (strength <= 0f) return 0
         return runCatching {
             // 背景是纯色时没有图可采样，整层跳过
-            val thumb = keyboardView.contrastThumbnail() ?: return 0
+            val thumb = hostKeyboardView?.contrastThumbnail() ?: return 0
             val left = x + paddingLeft
             val top = y + paddingTop
             val right = x + width - paddingRight

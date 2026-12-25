@@ -145,7 +145,7 @@ class CommonKeyboardActionListener(override val di: DI) : DIAware {
                 }
             }
 
-            override fun onAction(action: KeyAction) = handleAction(action, allowAutoPair = true)
+            override fun onAction(action: KeyAction, keyboard: Keyboard?) = handleAction(action, allowAutoPair = true, sourceKeyboard = keyboard ?: KeyboardPage.currentKeyboard)
 
             override fun onKeyboardPaging(direction: Int): Boolean = keyboardPage.swipeSymbolsPage(direction)
 
@@ -185,8 +185,9 @@ class CommonKeyboardActionListener(override val di: DI) : DIAware {
             private fun handleAction(
                 action: KeyAction,
                 allowAutoPair: Boolean,
+                sourceKeyboard: Keyboard = KeyboardPage.currentKeyboard,
             ) {
-                val text = action.getText(KeyboardPage.currentKeyboard)
+                val text = action.getText(sourceKeyboard)
                 val shouldHandle = when {
                     action.commit.isNotEmpty() -> {
                         // 走 commitQuickSymbol 而不是 commitText：后者不结清 Rime 组词，
@@ -255,9 +256,9 @@ class CommonKeyboardActionListener(override val di: DI) : DIAware {
                         //   按用户确认：单击恒为逐字删；整体清空由删除键**上滑**
                         //   （trime.yaml 里删除键 swipe_up: ClearAll → command clear_all）承担，
                         //   见下面的 clearInputAndComposition()。
-                        KeyEvent.KEYCODE_DEL -> handleDefaultKeyAction(action)
+                        KeyEvent.KEYCODE_DEL -> handleDefaultKeyAction(action, sourceKeyboard)
 
-                        else -> handleDefaultKeyAction(action)
+                        else -> handleDefaultKeyAction(action, sourceKeyboard)
                     }
                 }
             }
@@ -575,7 +576,10 @@ class CommonKeyboardActionListener(override val di: DI) : DIAware {
                 }
             }
 
-            private fun handleDefaultKeyAction(action: KeyAction) {
+            private fun handleDefaultKeyAction(
+                action: KeyAction,
+                keyboard: Keyboard,
+            ) {
                 val shouldHookShiftKey = when {
                     prefs.keyboard.hookShiftSpace.getValue() && action.code == KeyEvent.KEYCODE_SPACE -> true
                     prefs.keyboard.hookShiftNum.getValue() && action.code in KeyEvent.KEYCODE_0..KeyEvent.KEYCODE_9 -> true
@@ -597,16 +601,16 @@ class CommonKeyboardActionListener(override val di: DI) : DIAware {
                     lastSpaceTapAt = now
                 }
 
-                if (action.modifier == 0 && KeyboardPage.currentKeyboard.isOnlyShiftOn && shouldHookShiftKey) {
+                if (action.modifier == 0 && keyboard.isOnlyShiftOn && shouldHookShiftKey) {
                     onKey(action.code, 0)
                     return
                 }
 
                 val modifier = when {
-                    action.modifier == 0 -> KeyboardPage.currentKeyboard.modifier
+                    action.modifier == 0 -> keyboard.modifier
 
                     (action.modifier and KeyEvent.META_CTRL_ON) != 0 && isNavigationKey(action.code) ->
-                        action.modifier or KeyboardPage.currentKeyboard.modifier
+                        action.modifier or keyboard.modifier
 
                     else -> action.modifier
                 }

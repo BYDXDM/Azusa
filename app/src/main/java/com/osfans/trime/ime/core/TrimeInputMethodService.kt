@@ -43,6 +43,7 @@ import com.osfans.trime.ai.AiTextActions
 import com.osfans.trime.ai.AiWritingGateway
 import com.osfans.trime.ai.AiWritingPrefs
 import com.osfans.trime.api.LocalApiServer
+import com.osfans.trime.core.InputContextRequest
 import com.osfans.trime.core.KeyModifiers
 import com.osfans.trime.core.KeyValue
 import com.osfans.trime.core.RimeApi
@@ -97,6 +98,7 @@ open class TrimeInputMethodService : LifecycleInputMethodService() {
     private lateinit var rime: RimeConnection
     private val jobs = Channel<Job>(capacity = Channel.UNLIMITED)
     private var returnActionSeq = 0L
+    private val virtualKeyCharacterMap by lazy { KeyCharacterMap.load(KeyCharacterMap.VIRTUAL_KEYBOARD) }
 
     private val prefs = AppPrefs.defaultInstance()
     private lateinit var decorView: View
@@ -365,6 +367,8 @@ open class TrimeInputMethodService : LifecycleInputMethodService() {
         }
     }
 
+    private fun privateModeOf(capabilities: EditorCapabilities): Boolean = capabilities.shouldSkipLearning(prefs.general.respectPrivateInput.getValue())
+
     private fun registerReceiver() {
         val intentFilter =
             IntentFilter().apply {
@@ -475,14 +479,38 @@ open class TrimeInputMethodService : LifecycleInputMethodService() {
                                 // 真实按键事件，中文候选能发、数字英文打不进去）。
                                 // 直接 commitText 走与中文相同的上屏通道更可靠，并顺带
                                 // 进入字数统计与英文缓冲。判定逻辑见 AsciiKeyCommit。
-                                val asciiChar = AsciiKeyCommit.charOrNull(
-                                    value = it.value.value,
-                                    ctrl = it.modifiers.ctrl,
-                                    alt = it.modifiers.alt,
-                                    meta = it.modifiers.meta,
-                                )
-                                if (asciiChar != null) {
-                                    commitText(asciiChar.toString())
+                                val metaState =
+                                    it.modifiers.metaState or meta(
+                                        alt = it.modifiers.alt,
+                                        shift = it.modifiers.shift,
+                                        ctrl = it.modifiers.ctrl,
+                                        meta = it.modifiers.meta,
+                                    )
+                                val inputType = currentInputEditorInfo?.inputType ?: InputType.TYPE_NULL
+                                val resolvedText =
+                                    resolveVirtualKeyCommitText(
+                                        it.value.value,
+                                        keyCode,
+                                        it.modifiers,
+                                        metaState,
+                                        inputType,
+                                    ) { code, meta ->
+                                        virtualKeyCharacterMap.get(code, meta)
+                                    }
+                                val asciiFallback =
+                                    if (inputType and InputType.TYPE_MASK_CLASS == InputType.TYPE_NULL) {
+                                        null
+                                    } else {
+                                        AsciiKeyCommit.charOrNull(
+                                            value = it.value.value,
+                                            ctrl = it.modifiers.ctrl,
+                                            alt = it.modifiers.alt,
+                                            meta = it.modifiers.meta,
+                                        )?.toString()
+                                    }
+                                val commitStr = resolvedText ?: asciiFallback
+                                if (commitStr != null) {
+                                    commitText(commitStr)
                                 } else if (keyCode != KeyEvent.KEYCODE_UNKNOWN) {
                                     // recognized keyCode
                                     // 无修饰键的退格在远程桌面/串流类应用里会静默失效：它们的
@@ -1082,15 +1110,17 @@ open class TrimeInputMethodService : LifecycleInputMethodService() {
             CorrectionPolicy.allowsCorrection(attribute.inputType, attribute.imeOptions)
         Timber.d("onStartInput: restarting=$restarting")
         editorGeneration++
-        val isNullType = attribute.inputType and InputType.TYPE_MASK_CLASS == InputType.TYPE_NULL
+        val capabilities = EditorCapabilities.fromEditorInfo(attribute)
+        val isNullType = capabilities.isNullInputType
         val pkgName = resolvePackageName(attribute)
+        val privateMode = privateModeOf(capabilities)
         postRimeJob {
             // 新编辑框一律丢弃上一轮残留（含预测插件造的「联想」伪组合段），
             // 否则候选栏会挂着上一处的「请问」「我们」。
             // 必须走 discardComposition 而不是 processKey(Escape)：后者会把 ESC 转发成客户端按键，
             // 华为文件管理收到 ESC 当「退出」，一获得输入焦点就自己 finish 弹回桌面。
             discardComposition()
-            activateSession(pkgName)
+            activateSession(InputContextRequest(pkgName, privateMode))
             if (restarting) {
                 // when input restarts in the same editor, clear previous composition
                 clearComposition()
@@ -1140,7 +1170,11 @@ open class TrimeInputMethodService : LifecycleInputMethodService() {
         EnglishSuggestion.reset()
         EnglishCorrector.inputAllowsCorrection =
             CorrectionPolicy.allowsCorrection(attribute.inputType, attribute.imeOptions)
+        val pkgName = resolvePackageName(attribute)
+        val privateMode = privateModeOf(EditorCapabilities.fromEditorInfo(attribute))
+        val request = InputContextRequest(pkgName, privateMode)
         postRimeJob {
+            activateSession(request)
             updateRimeOption(this)
             // 覆盖"进入输入框时已经是英文模式"的场景：
             // 此时不会触发 OptionMessage，得主动查一次。
@@ -1150,7 +1184,6 @@ open class TrimeInputMethodService : LifecycleInputMethodService() {
         val (useVirtualKeyboard, useCandidatesView) =
             inputDeviceManager.evaluateOnStartInputView(attribute, this)
         if (useVirtualKeyboard) {
-            val pkgName = resolvePackageName(attribute)
             if (rime.run { isSessionPending(pkgName) && isReady }) {
                 // [InputView.startInput] reads the active session (it picks the
                 // keyboard by schema), so it must not run before the switch. The
@@ -1160,7 +1193,7 @@ open class TrimeInputMethodService : LifecycleInputMethodService() {
                 // instead of leaving the window empty.
                 val generation = editorGeneration
                 postRimeJob {
-                    activateSession(pkgName)
+                    activateSession(request)
                     withContext(Dispatchers.Main) {
                         if (generation == editorGeneration) startInputView(attribute, restarting)
                     }
@@ -1823,4 +1856,45 @@ open class TrimeInputMethodService : LifecycleInputMethodService() {
         dialog.show()
         showingDialog = dialog
     }
+}
+
+/**
+ * Resolves an unhandled virtual keyboard key event into printable text for
+ * `InputConnection.commitText`, or returns `null` when it must be forwarded via
+ * `InputConnection.sendKeyEvent` (`TYPE_NULL` editors, control keys, navigation keys,
+ * modifier shortcuts, or combining dead keys).
+ */
+internal fun resolveVirtualKeyCommitText(
+    value: Int,
+    keyCode: Int,
+    modifiers: KeyModifiers,
+    metaState: Int,
+    inputType: Int = InputType.TYPE_CLASS_TEXT,
+    unicodeLookup: (keyCode: Int, metaState: Int) -> Int,
+): String? {
+    if (inputType and InputType.TYPE_MASK_CLASS == InputType.TYPE_NULL) return null
+    if (modifiers.ctrl || modifiers.alt || modifiers.meta) return null
+
+    val needsMapLookup =
+        keyCode != KeyEvent.KEYCODE_UNKNOWN &&
+            (
+                ((modifiers.shift || modifiers.capsLock) && value !in 'A'.code..'Z'.code) ||
+                    (modifiers.numLock && keyCode in KeyEvent.KEYCODE_NUMPAD_0..KeyEvent.KEYCODE_NUMPAD_EQUALS)
+                )
+    if (needsMapLookup) {
+        val mapped = unicodeLookup(keyCode, metaState)
+        val isCombining = mapped and KeyCharacterMap.COMBINING_ACCENT != 0
+        return if (!isCombining &&
+            mapped > 0 &&
+            !Character.isISOControl(mapped) &&
+            mapped != KeyCharacterMap.HEX_INPUT.code &&
+            mapped != KeyCharacterMap.PICKER_DIALOG_INPUT.code
+        ) {
+            Character.toString(mapped)
+        } else {
+            null
+        }
+    }
+
+    return if (value in 0x20..0x7E) Character.toString(value) else null
 }
